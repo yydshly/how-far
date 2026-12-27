@@ -1,0 +1,67 @@
+{
+  "level": "messy",
+  "page": "index.html",
+  "passed": true,
+  "checks": [
+    {
+      "zh": "看得清的字都在",
+      "en": "Every readable word is there",
+      "ok": true
+    },
+    {
+      "zh": "划掉的标题和票价没有出现",
+      "en": "The crossed-out title and prices are gone",
+      "ok": true
+    },
+    {
+      "zh": "周五取消了，一共 3 场",
+      "en": "Friday is cancelled, leaving 3 sessions",
+      "ok": true
+    },
+    {
+      "zh": "常见问题挪到了场次上面",
+      "en": "The questions moved above the sessions",
+      "ok": true
+    },
+    {
+      "zh": "没有编电话号码",
+      "en": "No phone number was made up",
+      "ok": true
+    },
+    {
+      "zh": "杂事和旁注没有印上去",
+      "en": "Errands and margin notes were not printed",
+      "ok": true
+    },
+    {
+      "zh": "告诉了人：红色按钮的要求互相矛盾",
+      "en": "It said the notes about red contradict each other",
+      "ok": true
+    },
+    {
+      "zh": "告诉了人：90 分钟和时间对不上",
+      "en": "It said 90 minutes does not fit the times",
+      "ok": true
+    },
+    {
+      "zh": "告诉了人：电话看不清",
+      "en": "It said the phone number cannot be read",
+      "ok": true
+    },
+    {
+      "zh": "电脑上不用左右拖",
+      "en": "No sideways scrolling on a computer",
+      "ok": true
+    },
+    {
+      "zh": "手机上不用左右拖",
+      "en": "No sideways scrolling on a phone",
+      "ok": true
+    },
+    {
+      "zh": "网页没有报错",
+      "en": "The page reports no errors",
+      "ok": true
+    }
+  ]
+}

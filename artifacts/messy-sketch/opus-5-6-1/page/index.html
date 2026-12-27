@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夜潜 · 深海展</title>
+<meta name="description" content="夜潜：关了灯，跟着鱼走。">
+<style>
+  :root {
+    color-scheme: dark;
+    --water: #071a20;
+    --deep: #041116;
+    --line: #21414a;
+    --text: #e3ece8;
+    --dim: #93aaae;
+    --torch: #ffe680;        /* 手电光；按钮也用它。要换按钮颜色改这里 */
+    --torch-hi: #fff2b8;
+    --on-torch: #0a1c22;
+    --gutter: clamp(20px, 5vw, 40px);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--water);
+    color: var(--text);
+    font: 400 17px/1.7 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+  h1, h2, p, dl, dd { margin: 0; }
+  .wrap { width: 100%; max-width: 800px; margin: 0 auto; padding-inline: var(--gutter); }
+  :focus-visible { outline: 2px solid var(--torch); outline-offset: 4px; border-radius: 2px; }
+
+  /* 顶栏 */
+  .top { border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; justify-content: space-between; align-items: center; min-height: 60px; }
+  .brand { font-weight: 600; }
+  .back {
+    font: inherit; font-size: 15px; color: var(--dim);
+    background: none; border: 0; cursor: pointer;
+    min-height: 44px; padding: 0 12px; margin-right: -12px;
+  }
+  .back:hover { color: var(--text); }
+
+  /* 主视觉 */
+  .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--deep); }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hero .wrap {
+    position: relative; pointer-events: none;
+    min-height: clamp(400px, 62vh, 540px);
+    padding-top: clamp(36px, 7vw, 64px);
+  }
+  h1 {
+    font-size: clamp(104px, 25vw, 192px);
+    font-weight: 300; line-height: 1.08;
+    margin-left: -.05em;
+  }
+  .tagline { font-size: clamp(19px, 3.4vw, 24px); margin-top: 14px; }
+
+  /* 各段 */
+  section.wrap { padding-block: clamp(44px, 8vw, 68px); }
+  section + section { border-top: 1px solid; border-image: linear-gradient(var(--line), var(--line)) 1 0 0 0 / 1px 0 0 0 / 0 100vw; }
+  h2 { font-size: clamp(26px, 4.6vw, 32px); font-weight: 600; line-height: 1.3; }
+
+  .faq dl { margin-top: 22px; display: grid; gap: 24px; }
+  .faq dt { font-size: 19px; font-weight: 600; }
+  .faq dd { color: var(--dim); margin-top: 2px; }
+
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; }
+  .head p { color: var(--dim); }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; font-weight: 400; padding: 16px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; width: 24%; }
+  td:last-child { text-align: right; }
+  .left b { font-size: 21px; font-weight: 600; margin: 0 .15em; }
+  .off th, .off td { color: var(--dim); font-weight: 400; }
+  .off s { text-decoration-thickness: 1px; }
+
+  .price { display: flex; align-items: baseline; gap: clamp(28px, 7vw, 56px); margin-top: clamp(40px, 7vw, 56px); }
+  .price .num { font-size: 21px; line-height: 1.1; }
+  .price .num b { font-size: clamp(48px, 10vw, 64px); font-weight: 300; margin-right: .1em; }
+  .price .kid { color: var(--dim); margin-top: 8px; }
+
+  .cta {
+    display: flex; align-items: center; justify-content: center;
+    width: min(100%, 400px); min-height: 68px; margin: 40px auto 0;
+    background: var(--torch); color: var(--on-torch);
+    font-size: 22px; font-weight: 700; text-decoration: none;
+    border-radius: 6px;
+    box-shadow: 0 0 56px -8px rgb(255 230 128 / .45);
+    transition: background-color .15s, box-shadow .15s;
+  }
+  .cta:hover { background: var(--torch-hi); box-shadow: 0 0 80px -6px rgb(255 230 128 / .6); }
+  .cta:active { box-shadow: none; }
+
+  footer { border-top: 1px solid var(--line); background: var(--deep); }
+  footer .wrap { padding-block: 32px 40px; }
+  #phone { font-size: 19px; font-variant-numeric: tabular-nums; }
+  #phone .label { margin-right: .6em; }
+  .todo {
+    display: inline-block; margin-left: .3em; padding: 0 .55em;
+    border: 1px dashed var(--dim); border-radius: 4px;
+    color: var(--dim); font-size: 15px;
+  }
+  #phone:target { color: var(--torch); }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <span class="brand">深海展</span>
+    <button class="back" type="button" onclick="history.back()">返回</button>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <canvas aria-hidden="true"></canvas>
+    <div class="wrap">
+      <h1>夜潜</h1>
+      <p class="tagline">关了灯，跟着鱼走</p>
+    </div>
+  </div>
+
+  <section class="wrap faq" aria-labelledby="faq-h">
+    <h2 id="faq-h">常见问题</h2>
+    <dl>
+      <div>
+        <dt>会不会很黑？</dt>
+        <dd>会，所以每人发一支手电</dd>
+      </div>
+      <div>
+        <dt>能拍照吗？</dt>
+        <dd>能，别开闪光灯</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="times-h">
+    <div class="head">
+      <h2 id="times-h">场次</h2>
+      <p>共 3 场</p>
+      <!-- 待确认：草图写 90 分钟，但 19:00–21:00 是 120 分钟 -->
+      <p>每场 90 分钟</p>
+    </div>
+    <table aria-labelledby="times-h">
+      <tbody>
+        <tr><th scope="row">周四</th><td>19:00–21:00</td><td class="left">剩<b>12</b>位</td></tr>
+        <tr class="off"><th scope="row">周五</th><td><s>19:00–21:00</s></td><td>取消</td></tr>
+        <tr class="off"><th scope="row">周六</th><td>19:00–21:00</td><td>满了</td></tr>
+        <tr><th scope="row">周日</th><td>19:00–21:00</td><td class="left">剩<b>8</b>位</td></tr>
+      </tbody>
+    </table>
+
+    <div class="price">
+      <h2>票价</h2>
+      <div>
+        <p class="num"><b>100</b>元</p>
+        <p class="kid">小孩半价</p>
+      </div>
+    </div>
+
+    <!-- 待确认：草图没画报名去向，暂时跳到页底电话；有报名页后替换 href -->
+    <a class="cta" href="#phone">我要报名</a>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <!-- 待补：草图上 5550 之后被咖啡渍盖住。补全后可改成 tel: 链接 -->
+    <p id="phone"><span class="label">电话</span>010-5550<span class="todo">后几位待补</span></p>
+  </div>
+</footer>
+
+<script>
+// 主视觉：一群鱼在暗处游，手电光跟着领头的鱼；鼠标移进来时，手电归鼠标。
+(() => {
+  const cv = document.querySelector('.hero canvas'), hero = cv.parentElement;
+  const g = cv.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let W = 0, H = 0, raf = 0, visible = true, mouse = null;
+  const light = { x: 0, y: 0, set: false };
+
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const fish = Array.from({ length: 30 }, (_, i) => i === 0
+    ? { lag: 0, off: 0, size: 1.7, ph: 0 }
+    : { lag: .015 + rnd() * .5, off: (rnd() - .5) * 2, size: .55 + rnd() * .75, ph: rnd() * 6.28 });
+
+  // 鱼群的路线：从左往右缓缓起伏，走在标题下方
+  function path(u, off) {
+    const wide = W > 760;
+    const base = H * (wide ? .70 : .79), amp = H * (wide ? .09 : .05);
+    return {
+      x: -120 + u * (W + 240),
+      y: base + Math.sin(u * 5.2 + .6) * amp + off * H * (wide ? .17 : .12)
+    };
+  }
+
+  function drawFish(x, y, a, s, wag, lit) {
+    const L = 30 * s, B = 8.5 * s, t = Math.sin(wag) * 4 * s;
+    g.save();
+    g.translate(x, y); g.rotate(a);
+    const mix = (d, l) => Math.round(d + (l - d) * lit);
+    g.fillStyle = `rgb(${mix(13, 240)},${mix(38, 228)},${mix(46, 160)})`;
+    g.beginPath();
+    g.moveTo(L, 0);
+    g.bezierCurveTo(L * .55, -B * 1.25, -L * .35, -B, -L * .85, -1.3 * s + t * .5);
+    g.lineTo(-L * 1.4, -B * .95 + t);
+    g.quadraticCurveTo(-L * 1.16, t * .8, -L * 1.4, B * .95 + t);
+    g.lineTo(-L * .85, 1.3 * s + t * .5);
+    g.bezierCurveTo(-L * .35, B, L * .55, B * 1.25, L, 0);
+    g.fill();
+    g.beginPath();                       // 背鳍
+    g.moveTo(L * .25, -B * .85);
+    g.quadraticCurveTo(-L * .1, -B * 1.75, -L * .32, -B * 1.3);
+    g.lineTo(-L * .3, -B * .6);
+    g.fill();
+    if (lit > .15) {                     // 眼睛和鳃线只有照到才看得见
+      g.globalAlpha = lit;
+      g.fillStyle = g.strokeStyle = '#0a1c22';
+      g.beginPath(); g.arc(L * .66, -B * .16, 1.35 * s, 0, 6.3); g.fill();
+      g.lineWidth = .8 * s;
+      g.beginPath(); g.arc(L * .22, 0, B * .62, -.9, .9); g.stroke();
+    }
+    g.restore();
+  }
+
+  function frame(ms) {
+    const speed = W > 760 ? 34000 : 24000;
+    const T = still.matches ? .66 : (ms / speed + .42) % 1.6;
+    const lead = path(T, 0);
+    const R = Math.max(150, Math.min(W * .24, 250));
+    const to = mouse || lead;
+    // 领头鱼出画后回到左侧时，光直接跟过去
+    if (!light.set || still.matches || (!mouse && Math.abs(to.x - light.x) > W)) {
+      light.x = to.x; light.y = to.y; light.set = true;
+    } else {
+      light.x += (to.x - light.x) * .07; light.y += (to.y - light.y) * .07;
+    }
+    g.clearRect(0, 0, W, H);
+    const glow = g.createRadialGradient(light.x, light.y, 0, light.x, light.y, R);
+    glow.addColorStop(0, 'rgba(255,230,128,.20)');
+    glow.addColorStop(.55, 'rgba(190,215,150,.08)');
+    glow.addColorStop(1, 'rgba(120,190,170,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+    for (let i = fish.length - 1; i >= 0; i--) {
+      const f = fish[i], u = T - f.lag;
+      const p = path(u, f.off), q = path(u + .004, f.off);
+      if (p.x < -90 || p.x > W + 90) continue;
+      const bob = still.matches ? 0 : Math.sin(ms / 1500 + f.ph) * 4;
+      const d = Math.hypot(p.x - light.x, p.y + bob - light.y) / R;
+      const lit = Math.pow(Math.max(0, 1 - d), .8);
+      drawFish(p.x, p.y + bob, Math.atan2(q.y - p.y, q.x - p.x), f.size * (W > 760 ? 1.15 : .8),
+        ms / 210 + f.ph, lit);
+    }
+  }
+
+  const loop = ms => { frame(ms); raf = requestAnimationFrame(loop); };
+  function run() {
+    cancelAnimationFrame(raf);
+    if (still.matches) frame(0);
+    else if (visible) raf = requestAnimationFrame(loop);
+  }
+  function size() {
+    const r = Math.min(devicePixelRatio || 1, 2);
+    W = hero.clientWidth; H = hero.clientHeight;
+    cv.width = W * r; cv.height = H * r;
+    g.setTransform(r, 0, 0, r, 0, 0);
+    light.set = false;
+    run();
+  }
+
+  hero.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || still.matches) return;
+    const b = hero.getBoundingClientRect();
+    mouse = { x: e.clientX - b.left, y: e.clientY - b.top };
+  });
+  hero.addEventListener('pointerleave', () => { mouse = null; });
+  still.addEventListener('change', run);
+  new ResizeObserver(size).observe(hero);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); }).observe(hero);
+})();
+</script>
+</body>
+</html>

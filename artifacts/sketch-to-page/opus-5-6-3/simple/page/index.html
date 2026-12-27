@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>深海展</title>
+<meta name="description" content="往下潜 8000 米，看看谁还亮着。">
+<style>
+@font-face {
+  font-family: "Deep Serif";
+  src: url("noto-serif-sc-subset.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+/* 注册成颜色，标题的渐变才能平滑过渡 */
+@property --far  { syntax: "<color>"; inherits: false; initial-value: #04171c; }
+@property --near { syntax: "<color>"; inherits: false; initial-value: #04171c; }
+
+:root {
+  --surface: #8cc6bf;
+  --abyss: #020b10;
+  --ink: #04171c;
+  --lit: #dcefe6;
+  --lure: #fff2b3;
+  --cold: #7fe9e0;
+  --pad: 5.5vw;
+  --sea: 20svh;          /* 静止时海浪占的高度 */
+  --p: 0;                /* 下潜进度 0–1，由脚本写入 */
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--surface); }
+body {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: "Deep Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  font-weight: 600;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; }
+
+/* ---------- 海 ---------- */
+.water, .others { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.water { inset: 0; height: 100%; overflow: hidden; }
+.water path { stroke: rgb(220 239 230 / .3); stroke-width: 1.5; }
+
+/* ---------- 会随水位翻色的文字 ---------- */
+[data-tone] { color: var(--ink); transition: color .5s; }
+[data-tone].deep { color: var(--lit); }
+
+/* ---------- 页头 ---------- */
+header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: clamp(64px, 10svh, 96px);
+  padding: 0 var(--pad);
+  border-bottom: 1.5px solid currentColor;
+}
+.logo { font-size: clamp(1.25rem, 1.9vw, 1.75rem); font-weight: 900; letter-spacing: .08em; }
+nav { display: flex; gap: clamp(1.25rem, 3.4vw, 3.5rem); font-size: clamp(1rem, 1.3vw, 1.2rem); }
+nav a { padding: .6em 0; background: linear-gradient(currentColor, currentColor) 0 calc(100% - .4em) / 0 1.5px no-repeat; transition: background-size .3s; }
+nav a:hover { background-size: 100% 1.5px; }
+
+/* ---------- 首屏 ---------- */
+main {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 45vw;
+  align-items: center;
+  padding: 3svh 1vw calc(var(--sea) + 2svh) var(--pad);
+}
+h1 {
+  --far: var(--ink); --near: var(--ink);
+  width: max-content;
+  font-size: min(7.1vw, 17svh);
+  font-weight: 900;
+  line-height: 1.2;
+  background: linear-gradient(90deg, var(--far), var(--near) 92%);
+  -webkit-background-clip: text; background-clip: text;
+  transition: --far .6s, --near .6s;
+}
+h1[data-tone], h1[data-tone].deep { color: transparent; }
+h1.deep { --far: var(--lit); --near: var(--lit); }
+.abyss h1.deep { --far: #5f8684; --near: var(--lure); transition-duration: 1.6s; }
+.lead { margin-top: 1.1em; font-size: clamp(1.05rem, 1.9vw, 1.8rem); line-height: 1.6; }
+.lead span { white-space: nowrap; }
+#depth { display: inline-block; min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
+button {
+  margin-top: 1.9em;
+  padding: .85em 1.9em .95em;
+  font: inherit;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  font-weight: 900;
+  letter-spacing: .08em;
+  background: none;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  cursor: pointer;
+}
+button span { transition: color .2s; }
+@media (hover: hover) {
+  button:hover { background: currentColor; }
+  button:hover span { color: var(--surface); }
+  button.deep:hover span { color: var(--abyss); }
+}
+button:active { transform: translateY(2px); }
+
+/* ---------- 鮟鱇 ---------- */
+.fish { pointer-events: none; display: block; width: 100%; max-height: 64svh; overflow: visible; animation: bob 7s ease-in-out infinite; }
+.rod { transform-origin: 243px 138px; animation: sway 5.5s ease-in-out infinite; }
+.halo { opacity: calc(.35 + var(--p) * .65); }
+.rays { opacity: calc(1 - var(--p) * .45); }
+.face-light { opacity: calc(var(--p) * .9); }
+.rim { opacity: var(--p); }
+.pupil { transition: transform .25s ease-out; }
+@keyframes bob { 50% { transform: translateY(-9px); } }
+@keyframes sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(3deg); } }
+
+/* ---------- 还亮着的其他家伙：到了深处才看得见 ---------- */
+.others { bottom: 0; height: calc(var(--sea) + 3svh); overflow: visible; opacity: 0; transition: opacity .6s; }
+.abyss .others { opacity: 1; transition: opacity 2.4s .3s; }
+.others g { fill: none; stroke: var(--cold); stroke-linecap: round; }
+.others .pulse { animation: pulse 3.6s ease-in-out infinite; }
+.others .run { animation: run 3s linear infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes run { to { stroke-dashoffset: -44; } }
+
+@media (max-width: 600px), (max-aspect-ratio: 1/1) {
+  :root { --pad: max(24px, 6vw); --sea: 15svh; }
+  main { grid-template-columns: minmax(0, 1fr); align-content: space-evenly; gap: 3svh; padding-right: 12px; }
+  h1 { font-size: min(14vw, 11svh); background-image: linear-gradient(180deg, var(--far), var(--near)); }
+  .lead { font-size: max(1.05rem, 2.8vw); }
+  button { font-size: max(1.1rem, 2.4vw); }
+  nav { font-size: max(1rem, 2vw); }
+  .fish { max-height: 40svh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<svg class="water" id="water" aria-hidden="true"></svg>
+
+<svg class="others" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <!-- 灯笼鱼 -->
+  <g transform="translate(330 62)">
+    <path d="M0 34C22 8 74 2 118 24L146 8 140 32 148 54 118 38C80 60 24 58 0 34Z" stroke-width="1.2" opacity=".3"/>
+    <circle cx="20" cy="29" r="4.5" fill="#dcefe6" stroke="none"/>
+    <path class="pulse" d="M16 43C44 54 82 52 116 36" stroke-width="5" stroke-dasharray="0 11"/>
+    <path class="pulse" d="M40 34L106 30" stroke-width="3" stroke-dasharray="0 16"/>
+  </g>
+  <!-- 水母 -->
+  <g transform="translate(560 28)">
+    <path d="M0 60C2 18 30 0 56 0S110 18 112 60C98 52 88 66 74 58 62 52 50 52 38 58 24 66 14 52 0 60Z" stroke-width="1.2" opacity=".3"/>
+    <path class="run" d="M12 56C12 26 32 6 56 2" stroke-width="3.6" stroke-dasharray="0 11"/>
+    <path class="run" d="M100 56C100 26 80 6 56 2" stroke-width="3.6" stroke-dasharray="0 11"/>
+    <path class="run" d="M56 56V2" stroke-width="3" stroke-dasharray="0 11"/>
+    <path class="pulse" d="M20 66C10 96 32 116 20 156M44 62C38 98 56 122 44 172M68 62C76 98 56 126 70 164M92 66C104 92 82 116 94 146" stroke-width="2.4" stroke-dasharray="0 9"/>
+  </g>
+  <!-- 管水母 -->
+  <g transform="translate(730 70)">
+    <path class="run" d="M0 70C50 10 110 6 160 46S266 96 320 40" stroke-width="5" stroke-dasharray="0 11"/>
+    <path class="pulse" d="M36 34C30 60 44 76 36 98M78 20C72 52 88 70 78 104M124 24C118 56 134 76 124 108M168 52C162 76 176 92 168 118M212 74C206 92 220 104 212 124M256 76C250 92 262 102 256 116" stroke-width="2" stroke-dasharray="0 8" opacity=".75"/>
+  </g>
+</svg>
+
+<header data-tone>
+  <a class="logo" href="#">深海展</a>
+  <nav aria-label="主导航">
+    <a href="#exhibits">展品</a>
+    <a href="#tickets">门票</a>
+    <a href="#about">关于</a>
+  </nav>
+</header>
+
+<main>
+  <div>
+    <h1 data-tone>深海有多黑？</h1>
+    <p class="lead" data-tone><span>往下潜 <span id="depth">8000</span> 米，</span><span>看看谁还亮着。</span></p>
+    <button type="button" id="dive" data-tone><span>开始下潜</span></button>
+  </div>
+
+  <svg class="fish" id="fish" viewBox="0 -10 690 450" role="img" aria-label="一条张着嘴的鮟鱇鱼，头顶的小灯亮着">
+    <defs>
+      <radialGradient id="halo"><stop offset="0" stop-color="#fff2b3" stop-opacity=".85"/><stop offset=".22" stop-color="#fbe58f" stop-opacity=".34"/><stop offset=".55" stop-color="#b9cf9a" stop-opacity=".1"/><stop offset="1" stop-color="#7fb0a0" stop-opacity="0"/></radialGradient>
+      <!-- 所有细节都由灯照亮：离灯越远越暗 -->
+      <radialGradient id="lit" gradientUnits="userSpaceOnUse" cx="88" cy="99" r="600"><stop offset="0" stop-color="#fff2b3"/><stop offset=".3" stop-color="#a9c8a4"/><stop offset=".6" stop-color="#3d7474"/><stop offset="1" stop-color="#14363d"/></radialGradient>
+      <radialGradient id="face" gradientUnits="userSpaceOnUse" cx="88" cy="99" r="330"><stop offset="0" stop-color="#fff2b3" stop-opacity=".75"/><stop offset=".45" stop-color="#8fae8a" stop-opacity=".32"/><stop offset="1" stop-color="#28545a" stop-opacity="0"/></radialGradient>
+      <clipPath id="in"><use href="#body"/></clipPath>
+    </defs>
+
+    <!-- 背鳍 -->
+    <path d="M305 124C322 102 334 66 350 65 376 66 398 92 423 108 416 122 418 136 424 156Z" fill="#020b10"/>
+    <g fill="none" stroke="url(#lit)" stroke-width="2" stroke-linecap="round">
+      <path d="M307 122C322 100 334 66 350 65 376 66 398 92 423 108" class="rim"/>
+      <path d="M330 118L352 76M354 122L374 84M380 130L398 100"/>
+    </g>
+
+    <!-- 身体 -->
+    <path id="body" fill="#020b10" d="M137 268C146 232 156 196 170 180 190 158 214 146 243 133 264 123 284 119 305 120 346 122 386 134 420 150 448 164 464 184 480 200 500 220 528 246 566 259L642 190Q654 182 651 196C640 225 628 240 629 262 630 292 646 318 653 340 655 350 646 346 640 341L566 280C540 283 525 290 512 300 492 318 480 332 460 345 434 362 408 386 380 397 352 410 326 419 300 418 262 416 214 408 190 392 168 376 158 350 142 330 160 336 176 340 192 338 226 333 246 304 275 282 230 291 186 284 137 268Z"/>
+    <g clip-path="url(#in)">
+      <rect class="face-light" x="60" y="60" width="420" height="380" fill="url(#face)"/>
+      <g id="spots" fill="url(#lit)"></g>
+    </g>
+    <use class="rim" href="#rimline"/>
+    <defs><path id="rimline" fill="none" stroke="url(#lit)" stroke-width="2.4" stroke-linejoin="round" d="M137 268C146 232 156 196 170 180 190 158 214 146 243 133 264 123 284 119 305 120 346 122 386 134 420 150 448 164 464 184 480 200 500 220 528 246 566 259L642 190Q654 182 651 196C640 225 628 240 629 262 630 292 646 318 653 340 655 350 646 346 640 341L566 280C540 283 525 290 512 300 492 318 480 332 460 345 434 362 408 386 380 397 352 410 326 419 300 418 262 416 214 408 190 392 168 376 158 350 142 330"/></defs>
+
+    <!-- 嘴 -->
+    <path fill="#17434a" d="M137 268C186 284 230 291 275 282 246 304 226 333 192 338 176 340 160 336 142 330 164 310 160 288 137 268Z"/>
+    <g fill="#f4f6e2">
+      <path d="M143 269L155 273Q153 292 146 305 144 288 143 269ZM162 274L172 277Q170 292 165 301 162 290 162 274ZM179 278L191 280Q190 302 183 318 179 300 179 278ZM199 281L209 283Q207 297 203 305 199 295 199 281ZM217 283L226 284Q224 296 220 302 217 294 217 283ZM234 284L241 284Q239 293 236 297 234 292 234 284ZM250 284L256 284Q254 289 252 292Z"/>
+      <path d="M149 333L160 336Q160 318 154 304 149 318 149 333ZM168 338L180 339Q179 316 173 298 167 318 168 338ZM189 338L200 336Q199 322 195 312 189 324 189 338ZM208 332L217 326Q215 317 212 311 207 320 208 332Z"/>
+    </g>
+    <path d="M137 268C186 284 230 291 275 282 246 304 226 333 192 338 176 340 160 336 142 330" fill="none" stroke="url(#lit)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- 胸鳍、鳃、尾鳍纹 -->
+    <g fill="none" stroke="url(#lit)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M375 287L424 259Q431 257 435 264 446 286 448 306 448 315 439 315L380 315"/>
+      <path d="M394 293L432 278M396 301L441 296" stroke-width="1.8"/>
+      <path d="M322 232C338 258 338 300 318 332M340 244C351 266 351 292 338 316" stroke-width="2"/>
+      <path d="M578 262L630 214M584 268L618 246M584 273L620 286M578 279L630 322" stroke-width="1.8"/>
+    </g>
+
+    <!-- 眼睛 -->
+    <circle cx="240" cy="212" r="23" fill="#f4f6e2"/>
+    <g class="pupil" id="pupil"><circle cx="240" cy="212" r="12" fill="#020b10"/><circle cx="236" cy="208" r="3.6" fill="#fff2b3"/></g>
+
+    <!-- 灯 -->
+    <g class="rod">
+      <circle class="halo" cx="88" cy="99" r="250" fill="url(#halo)"/>
+      <path d="M243 140C236 90 222 52 200 36 178 20 150 14 132 26 112 40 104 62 92 80" fill="none" stroke="#020b10" stroke-width="7" stroke-linecap="round"/>
+      <path d="M243 140C236 90 222 52 200 36 178 20 150 14 132 26 112 40 104 62 92 80" fill="none" stroke="url(#lit)" stroke-width="2.2" stroke-linecap="round" class="rim"/>
+      <g class="rays" stroke="#fff2b3" stroke-width="4" stroke-linecap="round">
+        <path d="M124 98H156M118 70L138 54M56 82L24 72M66 66L50 34M53 114L22 122M69 134L52 164M97 138L100 172M118 126L144 148"/>
+      </g>
+      <circle cx="88" cy="99" r="22" fill="#fff2b3"/>
+      <circle cx="88" cy="99" r="12" fill="#fffdf0"/>
+    </g>
+  </svg>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const root = document.documentElement;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = t => t * t * (3 - 2 * t);
+
+  /* 海浪：草图里的五条线就是五层水。下潜时一层层漫上来，最后一层是全黑。 */
+  const LAYERS = ['#5fa3a1', '#33767a', '#195059', '#0a2c36', '#020b10'];
+  const water = $('water');
+  const paths = LAYERS.map(fill => {
+    const el = document.createElementNS(NS, 'path');
+    el.setAttribute('fill', fill);
+    return water.appendChild(el);
+  });
+
+  /* 鱼身上的斑点 */
+  const spots = $('spots');
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    const x = 170 + rnd() * 320, y = 130 + rnd() * 280;
+    if (Math.hypot(x - 240, y - 212) < 34 || (x > 362 && x < 458 && y > 246 && y < 326)) continue;
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1));
+    c.setAttribute('r', (.9 + rnd() * 2).toFixed(1));
+    c.setAttribute('opacity', '.7');
+    spots.appendChild(c);
+  }
+
+  const DOWN = 6.5, UP = 2.6, METRES = 8000;
+  const toned = [...document.querySelectorAll('[data-tone]')];
+  const btn = $('dive'), label = btn.firstElementChild, depth = $('depth');
+  let W, H, sea, spotsY, p = 0, target = 0, last = 0;
+
+  function measure() {
+    W = document.body.clientWidth;
+    H = document.body.offsetHeight;
+    sea = parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom);
+    const top = document.body.getBoundingClientRect().top;
+    spotsY = toned.map(el => { const r = el.getBoundingClientRect(); return r.top - top + r.height / 2; });
+    render(last);
+  }
+
+  function render(now) {
+    const t = still.matches ? 0 : now / 1000;
+    const levels = LAYERS.map((_, i) => {
+      const rest = H - sea * (.84 - i * .165);
+      const k = ease(clamp((p - i * .13) / .48));
+      return rest + (-60 - rest) * k;
+    });
+    const amp = Math.min(13, sea * .06) * (1 + Math.sin(p * Math.PI) * 1.2);
+    const len = Math.max(420, W * .29);
+    paths.forEach((el, i) => {
+      let d = `M-4 ${H + 40}`;
+      for (let x = -4; x <= W + 28; x += 24) {
+        const a = x / len * 6.283 + i * 1.15 + t * (.5 + i * .06) * (i % 2 ? -1 : 1);
+        d += `L${x} ${(levels[i] + Math.sin(a) * amp + Math.sin(a * .53 + i) * amp * .45).toFixed(1)}`;
+      }
+      el.setAttribute('d', d + `V${H + 40}Z`);
+    });
+    toned.forEach((el, i) => el.classList.toggle('deep', levels[1] < spotsY[i]));
+    root.style.setProperty('--p', ease(clamp((p - .3) / .6)).toFixed(3));
+    document.body.classList.toggle('abyss', p > .86);
+    depth.textContent = target ? Math.round(METRES * ease(p)) : METRES;
+  }
+
+  function frame(now) {
+    const dt = Math.min(.1, (now - last) / 1000);
+    last = now;
+    if (p !== target) p = target ? Math.min(1, p + dt / DOWN) : Math.max(0, p - dt / UP);
+    render(now);
+    if (!still.matches) requestAnimationFrame(frame);
+  }
+
+  btn.addEventListener('click', () => {
+    target = target ? 0 : 1;
+    label.textContent = target ? '回到水面' : '开始下潜';
+    if (still.matches) { p = target; render(0); }
+  });
+
+  /* 眼珠跟着指针 */
+  const fish = $('fish'), pupil = $('pupil');
+  addEventListener('pointermove', e => {
+    const m = fish.getScreenCTM();
+    const dx = e.clientX - (m.a * 240 + m.e), dy = e.clientY - (m.d * 212 + m.f);
+    const r = Math.hypot(dx, dy) || 1, k = Math.min(8, r / 20) / r;
+    pupil.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+  }, { passive: true });
+
+  addEventListener('resize', measure);
+  document.fonts.ready.then(measure);
+  still.addEventListener('change', () => { p = target; requestAnimationFrame(frame); });
+  measure();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

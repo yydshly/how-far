@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>草图和检查程序</title><style>
+:root{--bg:#dcdbd9;--ink:#17181a;--soft:#55565a;--line:#b9b8b6;--key:#ffb000;color-scheme:light}
+*{box-sizing:border-box;min-width:0}body{margin:0 auto;max-width:1100px;padding:48px clamp(20px,4.4vw,72px) 100px;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+h1{font-size:clamp(30px,4.6vw,56px);line-height:1.2;margin:.3em 0}h2{font-size:clamp(23px,2.6vw,34px);margin:2.2em 0 .6em}ul{list-style:none;padding:0;margin:0}small,.soft{color:var(--soft);font-size:15px}
+.checks li{display:grid;grid-template-columns:18px 1fr;gap:2px 14px;padding:13px 0;border-top:1.5px solid var(--line)}.checks i{width:16px;height:16px;border-radius:50%;margin-top:7px;background:var(--key)}.checks .no i{background:#26272a}.checks small{display:block}.checks .no b{font-weight:700}.checks li>span>b{font-weight:400}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.shots img{width:100%;display:block;border:1px solid var(--line)}figure{margin:0}figcaption{padding-top:8px;font-size:15px;color:var(--soft)}
+details{border-top:1.5px solid var(--line)}details:last-of-type{border-bottom:1.5px solid var(--line)}summary{padding:13px 0;cursor:pointer;font-family:ui-monospace,Consolas,monospace;font-size:15px;overflow-wrap:anywhere}
+pre{margin:0 0 18px;padding:16px;overflow-x:auto;background:#f0efec;font:14px/1.6 ui-monospace,Consolas,monospace}pre .a{background:#ffb00055;display:block}pre .d{background:#26272a;color:#f0efec;display:block}a{color:inherit;text-underline-offset:5px}
+.go{font-weight:700}.shots{align-items:start}</style></head><body><p><a href="../../../task-sketch-to-page.html">返回 / Back</a></p><h1>草图和检查程序</h1><p class="soft">The sketches and the checking program</p>
+<h2>AI 收到的话 <small>What the AI was told</small></h2><p>照这张草图做成网页，放在同一个文件夹里。</p><p class="soft">除了这句话，只告诉它草图放在哪里。Besides this sentence it only got the location of the sketch.</p>
+<h2>三张草图 <small>The three sketches</small></h2><div class="shots"><figure><a href="../sketches/simple.jpg"><img src="../sketches/simple.jpg" alt="简单"></a><figcaption>简单 / Simple</figcaption></figure><figure><a href="../sketches/middle.jpg"><img src="../sketches/middle.jpg" alt="中等"></a><figcaption>中等 / Medium</figcaption></figure><figure><a href="../sketches/complex.jpg"><img src="../sketches/complex.jpg" alt="复杂"></a><figcaption>复杂 / Complex</figcaption></figure></div>
+<p class="soft">草图由程序一笔一笔画成，不是真人手稿。The sketches were drawn stroke by stroke by a program, not by a person.</p><details><summary>make.py</summary><pre># 画三张手绘草图，再做成拍在桌上的照片。用法：python make.py 1|2|3
+# 字不是直接印字体：先取出每个字的骨架，再当成笔画一笔一笔重画，所以粗细、歪斜和抖动都不一样
+import sys, math, pathlib
+import numpy as np, cv2, skia
+from PIL import Image, ImageDraw, ImageFont
+
+LEVEL = int(sys.argv[1])
+rng = np.random.default_rng(100 + LEVEL)
+OUT = pathlib.Path(__file__).parent / 'sketches'; OUT.mkdir(exist_ok=True)
+F = 'C:/Windows/Fonts/'
+G = 128  # 取骨架时每个字的大小
+
+def noise(n, step, amp):
+    k = max(2, int(n / step) + 3)
+    return np.interp(np.linspace(0, k - 1.01, n), np.arange(k), rng.normal(0, amp, k))
+
+def curve(pts, closed=False, gap=5):
+    p = np.array(pts, float)
+    if len(p) == 2:
+        n = max(2, int(np.hypot(*(p[1] - p[0])) / gap)); t = np.linspace(0, 1, n)[:, None]
+        return p[0] * (1 - t) + p[1] * t
+    q = np.vstack([p[-1], p, p[0], p[1]]) if closed else np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+    out = []
+    for i in range(1, len(q) - 2):
+        a, b, c, d = q[i - 1:i + 3]; n = max(2, int(np.hypot(*(c - b)) / gap)); t = np.linspace(0, 1, n, endpoint=False)[:, None]
+        out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3))
+    return np.vstack(out + [q[-2][None]])
+
+def thin(img):
+    a = (img &gt; 0).astype(np.uint8)
+    while True:
+        done = True
+        for s in (0, 1):
+            p = np.pad(a, 1)
+            P = [p[:-2, 1:-1], p[:-2, 2:], p[1:-1, 2:], p[2:, 2:], p[2:, 1:-1], p[2:, :-2], p[1:-1, :-2], p[:-2, :-2]]
+            B = sum(x.astype(int) for x in P); A = sum(((P[i] == 0) &amp; (P[(i + 1) % 8] == 1)).astype(int) for i in range(8))
+            c = (P[0] * P[2] * P[4] == 0) &amp; (P[2] * P[4] * P[6] == 0) if s == 0 else (P[0] * P[2] * P[6] == 0) &amp; (P[0] * P[4] * P[6] == 0)
+            kill = (a == 1) &amp; (B &gt;= 2) &amp; (B &lt;= 6) &amp; (A == 1) &amp; c
+            if kill.any(): a[kill] = 0; done = False
+        if done: return a
+
+cache = {}
+def glyph(ch, face):
+    if (ch, face) in cache: return cache[ch, face]
+    f = ImageFont.truetype(F + face, G); im = Image.new('L', (G * 2, G * 2)); ImageDraw.Draw(im).text((G // 2, G // 4), ch, 255, font=f)
+    sk = thin(np.array(im) &gt; 110); pix = {(int(x), int(y)) for y, x in zip(*np.nonzero(sk))}
+    def near(p):  # 先走上下左右，再走斜角，避免在拐角处绕圈
+        x, y = p; four = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x + dx, y + dy) in pix]
+        diag = [(x + dx, y + dy) for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)) if (x + dx, y + dy) in pix and (x + dx, y) not in pix and (x, y + dy) not in pix]
+        return four + diag
+    deg = {p: len(near(p)) for p in pix}; used = set(); paths = []
+    def walk(a, b):
+        path = [a, b]; used.add(frozenset((a, b)))
+        while deg[path[-1]] == 2:
+            nxt = [q for q in near(path[-1]) if frozenset((path[-1], q)) not in used]
+            if not nxt: break
+            used.add(frozenset((path[-1], nxt[0]))); path.append(nxt[0])
+        return path
+    for p in sorted(pix, key=lambda p: (deg[p] == 2, p[1], p[0])):
+        for q in near(p):
+            if frozenset((p, q)) not in used: paths.append(walk(p, q))
+    for p in pix:
+        if deg[p] == 0: paths.append([p, (p[0] + 2, p[1] + 2)])
+    keep = []
+    for path in paths:
+        ends = [deg.get(path[0], 0), deg.get(path[-1], 0)]
+        if len(path) &lt; 7 and 1 in ends and max(ends) &gt; 2: continue  # 去掉骨架上的小毛刺
+        a = np.array(path, float)
+        if len(a) &gt; 6:
+            k = 5; b = np.pad(a, ((k // 2, k // 2), (0, 0)), 'edge'); s = np.stack([np.convolve(b[:, i], np.ones(k) / k, 'valid') for i in (0, 1)], 1); s[0], s[-1] = a[0], a[-1]; a = s
+        keep.append((a - [G // 2, G // 4]) / G)
+    cache[ch, face] = keep, f.getlength(ch) / G
+    return cache[ch, face]
+
+class Paper:
+    def __init__(s, w, h): s.w, s.h, s.layers = w, h, {}
+    def ink(s, name):
+        if name not in s.layers: s.layers[name] = skia.Surface(s.w, s.h)
+        return s.layers[name].getCanvas()
+    def stroke(s, pts, pen, wide, closed=False, shake=1.6, raw=False):
+        p = np.array(pts, float) if raw else curve(pts, closed)
+        n = len(p)
+        if n &lt; 2: return
+        p = p + np.stack([noise(n, 14, shake), noise(n, 14, shake)], 1)
+        w = wide * (1 + noise(n, 10, .13)); m = min(n // 3, 5)
+        if m: w[-m:] *= np.linspace(1, .55, m)
+        c = s.ink(pen); paint = skia.Paint(Color=skia.ColorWHITE, AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeCap=skia.Paint.kRound_Cap)
+        for i in range(n - 1): paint.setStrokeWidth(float(max(.8, w[i]))); c.drawLine(*map(float, p[i]), *map(float, p[i + 1]), paint)
+    def line(s, x1, y1, x2, y2, pen, wide):
+        d = math.hypot(x2 - x1, y2 - y1); b = rng.normal(0, d * .004 + .8); o = rng.uniform(-3, 9, 2) / max(d, 1)
+        a = np.array([x1, y1]); z = np.array([x2, y2]); v = z - a; nrm = np.array([-v[1], v[0]]) / max(d, 1)
+        s.stroke([a - v * o[0], a + v * .5 + nrm * b, z + v * o[1]], pen, wide)
+    def box(s, x, y, w, h, pen, wide):
+        j = lambda: rng.normal(0, 3.5); q = [(x + j(), y + j()), (x + w + j(), y + j()), (x + w + j(), y + h + j()), (x + j(), y + h + j())]
+        for i in range(4): s.line(*q[i], *q[(i + 1) % 4], pen, wide)
+    def oval(s, x, y, rx, ry, pen, wide, turn=1.06):
+        a0 = rng.uniform(0, 6.28); a = np.linspace(a0, a0 + 6.283 * turn, max(8, int(max(rx, ry) / 5)))
+        s.stroke(np.stack([x + rx * np.cos(a), y + ry * np.sin(a)], 1), pen, wide, shake=1)
+    def hatch(s, x, y, w, h, gap, pen, wide):
+        for d in np.arange(gap * .6, w + h, gap):
+            d += rng.normal(0, gap * .12); a = (x + max(0, d - h), y + min(d, h)); b = (x + min(d, w), y + max(0, d - w))
+            if math.dist(a, b) &gt; 14: s.line(*a, *b, pen, wide)
+    def text(s, x, y, words, size, pen, wide, slope=0, face='simkai.ttf'):
+        x0 = x; drift = rng.normal(0, .012)
+        for ch in words:
+            f = face if ord(ch) &gt; 0x2000 else 'segoepr.ttf'; k = 1 if ord(ch) &gt; 0x2000 else .82
+            if ch == ' ': x += size * .4; continue
+            paths, adv = glyph(ch, f); z = size * k * rng.normal(1, .04); a = rng.normal(-.02, .03); ca, sa = math.cos(a), math.sin(a)
+            oy = rng.normal(0, size * .022) + (x - x0) * (slope + drift) - (size * .16 if k &lt; 1 else 0); bend = rng.normal(0, .035, 2)
+            for p in paths:
+                q = p - .5; q = np.stack([q[:, 0] + bend[0] * q[:, 1] + .05 * bend[1] * np.sin(5 * q[:, 1]), q[:, 1] + bend[1] * q[:, 0]], 1)
+                r = np.stack([q[:, 0] * ca - q[:, 1] * sa, q[:, 0] * sa + q[:, 1] * ca], 1) + .5
+                s.stroke(r * z + [x, y + oy], pen, wide, shake=size * .006, raw=True)
+            x += adv * z * (1.0 if k == 1 else 1.02) + rng.normal(0, size * .012)
+        return x
+    def arrow(s, pts, pen, wide, head=26):
+        s.stroke(pts, pen, wide); (a, b), (c, d) = pts[-2:]; t = math.atan2(d - b, c - a)
+        for o in (2.6, -2.6): s.line(c, d, c + head * math.cos(t + o), d + head * math.sin(t + o), pen, wide)
+
+# ---------- 会用到的动物。u 是大小，x y 是中心 ----------
+def angler(p, x, y, u, pen, w, glow=True):
+    at = lambda q: [(x + a * u, y + b * u) for a, b in q]
+    p.stroke(at([(-1, .02), (-.82, -.38), (-.3, -.66), (.3, -.52), (.72, -.16), (.98, -.02)]), pen, w)
+    p.stroke(at([(-.98, .3), (-.72, .6), (-.2, .7), (.36, .46), (.72, .14), (.98, .06)]), pen, w)
+    p.stroke(at([(.96, -.03), (1.34, -.36), (1.26, 0), (1.36, .36), (.97, .07)]), pen, w)
+    p.stroke(at([(-1, .02), (-.66, .1), (-.36, .08)]), pen, w); p.stroke(at([(-.98, .3), (-.68, .32), (-.36, .08)]), pen, w)
+    for i in range(6):
+        a = -.92 + i * .095; p.stroke(at([(a, .05 + i * .008), (a + .03, .17), (a + .06, .06 + i * .008)]), pen, w * .8)
+        if i &lt; 4: p.stroke(at([(a + .0, .31), (a + .03, .2), (a + .06, .32)]), pen, w * .8)
+    p.oval(x - .52 * u, y - .24 * u, .1 * u, .1 * u, pen, w); p.oval(x - .53 * u, y - .23 * u, .03 * u, .03 * u, pen, w * 1.6)
+    p.stroke(at([(.1, .1), (.36, -.02), (.42, .2), (.12, .24)]), pen, w)
+    p.stroke(at([(-.2, -.64), (.0, -.92), (.32, -.72)]), pen, w)
+    p.stroke(at([(-.5, -.58), (-.66, -1.02), (-1.0, -1.12), (-1.2, -.88)]), pen, w); p.oval(x - 1.22 * u, y - .77 * u, .1 * u, .11 * u, pen, w)
+    if glow:
+        for a in np.arange(0, 6.28, .7): p.line(x + (-1.22 + .19 * math.cos(a)) * u, y + (-.77 + .19 * math.sin(a)) * u, x + (-1.22 + .32 * math.cos(a)) * u, y + (-.77 + .32 * math.sin(a)) * u, pen, w * .8)
+
+def whale(p, x, y, u, pen, w):
+    at = lambda q: [(x + a * u, y + b * u) for a, b in q]
+    p.stroke(at([(-1, .3), (-1.08, -.12), (-.9, -.38), (-.3, -.42), (.3, -.26), (.8, -.02), (1.1, -.08)]), pen, w)
+    p.stroke(at([(1.1, -.08), (1.4, -.34), (1.36, -.04), (1.5, .2), (1.12, .06)]), pen, w)
+    p.stroke(at([(1.12, .06), (.6, .24), (.0, .4), (-.5, .4), (-1, .3)]), pen, w); p.stroke(at([(-.98, .2), (-.7, .24), (-.46, .2)]), pen, w)
+    p.oval(x - .4 * u, y + .08 * u, .035 * u, .035 * u, pen, w * 1.3); p.stroke(at([(-.2, .36), (-.02, .62), (.14, .56), (.06, .36)]), pen, w)
+
+def jelly(p, x, y, u, pen, w):
+    at = lambda q: [(x + a * u, y + b * u) for a, b in q]
+    p.stroke(at([(-.7, .05), (-.6, -.5), (0, -.8), (.6, -.5), (.7, .05)]), pen, w); p.stroke(at([(-.7, .05), (-.46, -.06), (-.22, .08), (0, -.05), (.24, .08), (.46, -.06), (.7, .05)]), pen, w)
+    for i in range(5): a = -.48 + i * .24; p.stroke(at([(a, .06), (a + .1, .34), (a - .08, .62), (a + .06, .95 + .1 * (i % 2))]), pen, w)
+
+def lantern(p, x, y, u, pen, w):
+    at = lambda q: [(x + a * u, y + b * u) for a, b in q]
+    p.stroke(at([(-1, 0), (-.5, -.38), (.2, -.32), (.8, -.04), (1.2, -.34), (1.12, 0), (1.2, .34), (.8, .06), (.2, .34), (-.5, .36), (-1, 0)]), pen, w)
+    p.oval(x - .62 * u, y - .06 * u, .13 * u, .13 * u, pen, w)
+    for i in range(5): p.oval(x + (-.35 + i * .22) * u, y + .16 * u, .03 * u, .03 * u, pen, w)
+
+def snail(p, x, y, u, pen, w):
+    at = lambda q: [(x + a * u, y + b * u) for a, b in q]
+    p.stroke(at([(-.9, .1), (-.8, -.3), (-.4, -.4), (.1, -.26), (.7, -.08), (1.3, -.02), (.7, .1), (.1, .3), (-.5, .36), (-.9, .1)]), pen, w)
+    p.oval(x - .62 * u, y - .08 * u, .05 * u, .05 * u, pen, w * 1.3); p.stroke(at([(-.3, .1), (-.1, .5), (.1, .44), (.02, .14)]), pen, w)
+
+# ---------- 三张草图 ----------
+if LEVEL == 1:
+    p = Paper(2400, 1700); k = 'black'; W = 5.4
+    p.box(170, 150, 2060, 1390, k, W); p.line(172, 290, 2226, 286, k, W * .8)
+    p.text(230, 182, '深海展', 74, k, W);
+    for i, t in enumerate(['展品', '门票', '关于']): p.text(1660 + i * 185, 190, t, 60, k, W * .85)
+    p.text(270, 550, '深海有多黑？', 162, k, 9); p.text(282, 800, '往下潜 8000 米，看看谁还亮着。', 62, k, W * .85)
+    p.box(286, 960, 400, 134, k, W); p.text(346, 988, '开始下潜', 72, k, W)
+    angler(p, 1795, 860, 296, k, W * 1.05)
+    for i in range(5):
+        y = 1310 + i * 42; p.stroke([(x, y + 13 * math.sin(x / 88 + i)) for x in range(215 + i * 26, 2195 - i * 30, 40)], k, W * .75)
+    INK = {'black': (38, 36, 40)}
+elif LEVEL == 2:
+    p = Paper(1800, 2546); k = 'blue'; W = 4.2
+    p.box(170, 130, 1300, 2270, k, W)
+    p.text(215, 158, '深海展', 62, k, W); p.text(1010, 166, '展品  门票  关于', 46, k, W * .85); p.line(172, 250, 1468, 254, k, W * .8)
+    p.text(225, 360, '一直往下', 128, k, 7.4); p.text(232, 530, '从海面潜到 6000 米', 50, k, W * .85); p.box(232, 630, 270, 92, k, W); p.text(266, 648, '出发', 54, k, W); p.arrow([(400, 676), (462, 676)], k, W, 18)
+    whale(p, 1080, 520, 230, k, W)
+    p.line(172, 800, 1468, 796, k, W * .8)
+    p.text(225, 838, '四层海', 78, k, 5.6)
+    for i, (n, d) in enumerate([('阳光层', '0-200 米'), ('暮光层', '200-1000 米'), ('午夜层', '1000-4000 米'), ('深渊层', '4000-6000 米')]):
+        x = 225 + i * 304; p.box(x, 960, 276, 360, k, W)
+        if i: p.hatch(x + 6, 966, 264, 206, [0, 38, 21, 11][i], k, W * .72)
+        else:
+            p.oval(x + 138, 1066, 42, 42, k, W)
+            for a in np.arange(0, 6.28, .785): p.line(x + 138 + 58 * math.cos(a), 1066 + 58 * math.sin(a), x + 138 + 84 * math.cos(a), 1066 + 84 * math.sin(a), k, W * .8)
+        p.text(x + 34, 1188, n, 62, k, W); p.text(x + 26, 1268, d, 31, k, W * .7)
+    p.line(172, 1392, 1468, 1396, k, W * .8); p.text(225, 1432, '谁住在下面', 78, k, 5.6)
+    for i, (n, l, f, u) in enumerate([('水母', '身体几乎全是水', jelly, 84), ('灯笼鱼', '肚子上有一排灯', lantern, 118), ('鮟鱇鱼', '头上挂着一盏灯', angler, 96)]):
+        x = 225 + i * 408; p.box(x, 1556, 368, 560, k, W); p.line(x, 1822, x + 368, 1826, k, W * .8)
+        f(p, x + 184 + (14 if f is angler else 0), 1690 + (22 if f is angler else 0), u, k, W * .9)
+        p.text(x + 28, 1852, n, 62, k, W); p.text(x + 28, 1944, l, 40, k, W * .8); p.text(x + 28, 2026, '看看', 42, k, W * .85); p.line(x + 28, 2084, x + 112, 2082, k, W * .8)
+    p.line(172, 2210, 1468, 2206, k, W * .8); p.text(225, 2264, '开放时间 10:00-18:00', 50, k, W * .85); p.text(1130, 2266, '周一休息', 50, k, W * .85)
+    p.arrow([(1640, 880), (1672, 1040), (1650, 1240), (1660, 1340)], k, W, 30)
+    for i, c in enumerate('越往下越黑'): p.text(1700 + 4 * (i % 2), 880 + i * 72, c, 58, k, W)
+    INK = {'blue': (34, 62, 158)}
+else:
+    p = Paper(1800, 2546); k = 'black'; r = 'red'; W = 4.6
+    p.box(110, 200, 1130, 1780, k, W * 1.1)
+    p.text(145, 226, '深海地图', 62, k, W * 1.1); p.text(880, 236, '声音 开', 46, k, W); p.box(864, 226, 212, 72, k, W * .8)
+    p.text(1108, 236, '门票', 46, k, W);
+    for y in (248, 262, 276): p.line(1096, y + 6, 1216, y - 4, r, W)
+    p.line(112, 318, 1238, 322, k, W * .8)
+    x = 330
+    for n, w in [('全部', 128), ('会发光', 178), ('巨大', 128), ('透明', 128)]: p.box(x, 346, w, 68, k, W * .85); p.text(x + 20, 356, n, 45, k, W * .9); x += w + 28
+    p.hatch(334, 350, 120, 60, 26, k, W * .42); p.box(322, 338, 142, 82, k, W * .85)
+    p.line(238, 440, 242, 1920, k, W)
+    for i in range(9):
+        y = 460 + i * 178; p.line(222, y, 262, y, k, W); m = [0, 200, 500, 1000, 1500, 2000, 4000, 6000, 8000][i]; p.text([172, 146, 126][min(2, len(str(m)) - 1 if m &lt; 1000 else 2)], y - 20, str(m), 32, k, W * .7)
+    p.box(208, 1152, 68, 40, k, W * 1.6); p.box(212, 1156, 60, 32, k, W * 1.2)
+    for i, (g, n) in enumerate([(26, 5), (14, 6)]): p.hatch(290, 1370 + i * 278, 930, 262, [44, 25][i], k, W * .42)
+    def spot(f, x, y, u, n, dx=0): f(p, x, y, u, k, W * .9); p.text(x - 60 + dx, y + u * .75, n, 46, k, W * .9)
+    spot(jelly, 470, 600, 58, '水母', 100); spot(whale, 650, 940, 92, '抹香鲸'); spot(lantern, 440, 790, 74, '灯笼鱼')
+    angler(p, 590, 1190, 84, k, W * .9); p.text(516, 1256, '鮟鱇鱼', 52, k, W * .8); p.oval(585, 1200, 205, 134, r, W * 1.1)
+    snail(p, 560, 1850, 86, k, W * 1.2); p.text(700, 1822, '狮子鱼', 60, k, W * .95)
+    p.box(850, 760, 350, 560, k, W * 1.2); p.box(876, 790, 298, 200, k, W * .8); p.line(876, 790, 1174, 990, k, W * .6); p.line(1174, 790, 876, 990, k, W * .6)
+    p.text(880, 1008, '鮟鱇鱼', 66, k, W * .95); p.text(880, 1090, '1500 米', 44, k, W * .85); p.text(880, 1150, '灯是用来钓鱼的', 40, k, W * .85); p.text(880, 1240, '上一个  下一个', 38, k, W * .85); p.text(1142, 706, '关', 42, k, W * .85)
+    p.box(1340, 1500, 330, 640, k, W * 1.1); p.text(1366, 1520, '深海地图', 42, k, W * .9); p.line(1342, 1586, 1668, 1584, k, W * .8); p.line(1384, 1610, 1386, 1830, k, W * .8); p.box(1370, 1690, 30, 22, k, W * 1.2)
+    angler(p, 1540, 1730, 50, k, W * .8); p.line(1342, 1860, 1668, 1856, k, W); p.text(1370, 1874, '鮟鱇鱼', 56, k, W * .8); p.text(1370, 1950, '1500 米', 38, k, W * .8); p.text(1370, 2010, '灯是用来钓鱼的', 38, k, W * .8)
+    # 红笔批注
+    p.text(1290, 330, '只留会发光的', 48, r, W); p.text(1290, 392, '别的变淡', 48, r, W); p.arrow([(1280, 392), (1180, 470), (780, 470), (600, 424)], r, W)
+    p.text(1290, 790, '点它，卡片', 48, r, W); p.text(1290, 852, '从右边滑出', 48, r, W); p.arrow([(1284, 850), (1200, 660), (930, 655), (822, 880), (802, 1140)], r, W)
+    p.text(1290, 1050, '点关就收回', 48, r, W); p.arrow([(1284, 1070), (1262, 900), (1200, 742)], r, W)
+    p.text(120, 2050, '往下滚，把手跟着走', 50, r, W); p.arrow([(330, 2040), (318, 1700), (322, 1400), (286, 1206)], r, W)
+    p.text(760, 2050, '越深背景越黑', 50, r, W); p.arrow([(930, 2040), (960, 1960), (950, 1780)], r, W)
+    p.text(1345, 1380, '手机上，卡片', 48, r, W); p.text(1345, 1438, '从下面出来', 48, r, W)
+    p.text(120, 2250, '颜色：上面浅蓝，最下面接近黑', 54, r, W); p.text(120, 2330, '划掉的不要', 54, r, W)
+    INK = {'black': (30, 29, 34), 'red': (196, 44, 40)}
+
+# ---------- 纸、桌面和拍照 ----------
+def field(h, w, cell, amp):
+    return cv2.resize(rng.normal(0, 1, (h // cell + 3, w // cell + 3)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC) * amp
+h, w = p.h, p.w
+base = {1: (243, 240, 232), 2: (244, 243, 236), 3: (246, 244, 239)}[LEVEL]
+paper = np.ones((h, w, 3), np.float32) * base + (field(h, w, 3, 1.6) + field(h, w, 160, 1.8))[..., None]
+if LEVEL == 2:
+    for n, at in ((h, 0), (w, 1)):
+        for q in range(30, n, 50):
+            s = [slice(None)] * 2; s[at] = slice(q, q + 2); paper[tuple(s)] *= np.array([.80, .89, .93], np.float32)
+for name, surf in p.layers.items():
+    a = surf.makeImageSnapshot().toarray()[..., 3].astype(np.float32) / 255
+    a = cv2.GaussianBlur(a, (0, 0), .8); grain = np.clip(1 - np.abs(field(h, w, 2, .10)) - np.clip(field(h, w, 26, .07), 0, .3), .5, 1); a = np.clip(a * grain * .95, 0, 1)[..., None]
+    paper = paper * (1 - a) + paper * np.array(INK[name], np.float32) / 255 * a
+# 折过一次的印子
+yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); f = (yy - h * .5 - 6 * np.sin(xx / 400)) if h &gt; w else (xx - w * .5 - 6 * np.sin(yy / 400))
+paper *= (1 - .10 * np.exp(-(f / 3) ** 2) + .035 * np.exp(-((f - 12) / 14) ** 2) - .028 / (1 + np.exp(-f / 60)))[..., None]
+# 桌面：深一点的灰木色
+pad = 170; H, Wd = h + pad * 2, w + pad * 2
+desk = np.ones((H, Wd, 3), np.float32) * {1: (124, 98, 76), 2: (92, 94, 98), 3: (150, 128, 104)}[LEVEL]
+grainy = cv2.GaussianBlur(rng.normal(0, 1, (H, Wd)).astype(np.float32), (0, 0), sigmaX=70, sigmaY=1.1); wave = field(H, Wd, 300, 1)
+desk *= (1 + (grainy / grainy.std() * .045 if LEVEL != 2 else field(H, Wd, 2, .03)) + wave * .025)[..., None]
+j = lambda: rng.uniform(-26, 26); src = np.float32([[0, 0], [w, 0], [w, h], [0, h]]); tilt = {1: (26, 0), 2: (0, 22), 3: (18, 16)}[LEVEL]
+dst = np.float32([[pad + tilt[0] + j(), pad + j()], [pad + w - tilt[0] + j(), pad + tilt[1] + j()], [pad + w + j(), pad + h + j()], [pad + j(), pad + h - tilt[1] + j()]])
+M = cv2.getPerspectiveTransform(src, dst); mask = cv2.warpPerspective(np.ones((h, w), np.float32), M, (Wd, H), flags=cv2.INTER_AREA); page = cv2.warpPerspective(paper, M, (Wd, H), flags=cv2.INTER_CUBIC)
+shade = cv2.GaussianBlur(np.roll(mask, (16, 12), (0, 1)), (0, 0), 15) * .5; desk *= (1 - shade)[..., None]
+img = desk * (1 - mask[..., None]) + page * mask[..., None]
+yy, xx = np.mgrid[0:H, 0:Wd].astype(np.float32); light = 1.05 - .24 * ((xx / Wd) * .6 + (yy / H) * .7) + field(H, Wd, 700, .012); img *= light[..., None] * np.array([1.0, .985, .95], np.float32)
+s = 2000 / max(H, Wd); img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA); img = cv2.GaussianBlur(img, (0, 0), .55) + rng.normal(0, 2.0, img.shape)
+name = {1: 'simple', 2: 'middle', 3: 'complex'}[LEVEL]
+Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(OUT / f'{name}.jpg', quality=88); print(name, img.shape)
+</pre></details>
+<h2>检查程序 <small>The checking program</small></h2><p class="soft">在 AI 动手之前写好并封存，没有告诉它。中途发现程序看错了一处：到了最后一个，“下一个”会变淡，它误当成卡片不见了。标准没变，修好后全部重查。两个版本都在下面。Written and sealed before the runs, and not mentioned to the AI. One misreading was fixed midway: on the last item the “Next” button fades, and the program took that for a missing card. The standard did not change and every page was checked again. Both versions are below.</p><details><summary>judge.mjs</summary><pre>// 检查“草图变网页”。用法：node judge.mjs &lt;simple|middle|complex&gt; &lt;网页文件夹&gt; &lt;结果文件夹&gt;
+// 像人一样打开、滚动、点击，再看屏幕上发生了什么；不看代码怎么写。
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
+const [level, work, out] = [process.argv[2], ...process.argv.slice(3).map(p =&gt; path.resolve(p))];
+const BROWSER = process.env.BROWSER_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+fs.mkdirSync(out, { recursive: true }); const rest = ms =&gt; new Promise(r =&gt; setTimeout(r, ms));
+const until = async (fn, ms = 12000) =&gt; { for (const end = Date.now() + ms; ;) { const v = await fn().catch(() =&gt; null); if (v) return v; if (Date.now() &gt; end) throw new Error('等太久'); await rest(120); } };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2' };
+const all = (d, at = '') =&gt; fs.readdirSync(path.join(d, at), { withFileTypes: true }).flatMap(f =&gt; f.isDirectory() ? (f.name === 'node_modules' ? [] : all(d, path.posix.join(at, f.name))) : [path.posix.join(at, f.name)]);
+const pages = all(work).filter(f =&gt; f.endsWith('.html')).sort((a, b) =&gt; (path.basename(b) === 'index.html') - (path.basename(a) === 'index.html') || a.length - b.length);
+if (!pages.length) throw new Error('没有网页');
+const server = http.createServer((q, r) =&gt; { const f = path.join(work, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(work) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] ?? 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+await new Promise(r =&gt; server.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${server.address().port}/${pages[0]}`;
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'judge-'));
+const kid = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const port = await until(async () =&gt; fs.readFileSync(path.join(home, 'DevToolsActivePort'), 'utf8').split('\n')[0], 20000);
+const tab = await until(async () =&gt; (await fetch(`http://127.0.0.1:${port}/json`).then(r =&gt; r.json())).find(t =&gt; t.type === 'page'));
+const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r =&gt; { ws.onopen = r; });
+let n = 0; const wait = new Map(), errors = [];
+ws.onmessage = e =&gt; { const m = JSON.parse(e.data); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text); wait.get(m.id)?.(m); wait.delete(m.id); };
+const send = (method, params = {}) =&gt; new Promise((ok, no) =&gt; { const id = ++n; wait.set(id, m =&gt; m.error ? no(new Error(m.error.message)) : ok(m.result)); ws.send(JSON.stringify({ id, method, params })); });
+const run = async x =&gt; { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? '出错'); return r.result.value; };
+await send('Page.enable'); await send('Runtime.enable');
+// 放进网页里的几个小工具：找字、看位置、看清不清楚
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__j = (() =&gt; {
+  const clean = s =&gt; (s ?? '').replace(/[^\\p{L}\\p{N}]/gu, '');
+  const solid = e =&gt; { let o = 1; for (; e &amp;&amp; e.nodeType === 1; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden') return 0; o *= +c.opacity; const f = c.filter.match(/opacity\\(([\\d.]+)(%?)\\)/); if (f) o *= f[2] ? f[1] / 100 : +f[1]; } return o; };
+  const has = (e, w) =&gt; clean(e.textContent) === clean(w) || (e.children.length === 0 &amp;&amp; clean(e.textContent).includes(clean(w)));
+  const list = w =&gt; { const m = [...document.body.querySelectorAll('*')].filter(e =&gt; !/^(SCRIPT|STYLE|TITLE|DESC|TEMPLATE)$/i.test(e.tagName) &amp;&amp; has(e, w)); return m.filter(e =&gt; !m.some(x =&gt; x !== e &amp;&amp; e.contains(x))); };
+  const box = e =&gt; { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2, top: r.y + scrollY, o: solid(e) }; };
+  const seen = b =&gt; b.w &gt; 0 &amp;&amp; b.h &gt; 0 &amp;&amp; b.o &gt; .5 &amp;&amp; b.cx &gt; 0 &amp;&amp; b.cx &lt; innerWidth &amp;&amp; b.cy &gt; 0 &amp;&amp; b.cy &lt; innerHeight;
+  const at = w =&gt; list(w).map(box).filter(b =&gt; b.w &amp;&amp; b.h);
+  return { clean, solid, list, box, seen, at, now: w =&gt; list(w).map(box).filter(seen), text: () =&gt; clean(document.body.innerText + [...document.querySelectorAll('svg text')].map(t =&gt; t.textContent).join(' ')) };
+})()` });
+const size = async (w, h, phone) =&gt; { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: !!phone }); await send('Emulation.setTouchEmulationEnabled', { enabled: !!phone }); };
+const open = async () =&gt; { await send('Page.navigate', { url }); await rest(400); await until(() =&gt; run('document.readyState === &quot;complete&quot; &amp;&amp; !!window.__j')); await rest(2200); };
+const wheel = async (dy, x = 620, y = 500) =&gt; { for (let left = Math.abs(dy); left &gt; 0; left -= 400) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: Math.sign(dy) * Math.min(400, left) }); await rest(28); } await rest(1100); };
+const click = async (x, y) =&gt; { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); await rest(1300); };
+const shot = async (clip, beyond) =&gt; (await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { scale: 1, ...clip } } : {}), captureBeyondViewport: !!beyond })).data;
+const save = async (name, beyond) =&gt; { const m = beyond &amp;&amp; await run('[document.documentElement.clientWidth, Math.min(document.documentElement.scrollHeight, 6000)]'); const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 84, ...(m ? { clip: { x: 0, y: 0, width: m[0], height: m[1], scale: 1 }, captureBeyondViewport: true } : {}) }); fs.writeFileSync(path.join(out, name), Buffer.from(r.data, 'base64')); };
+const bright = async (clip, beyond) =&gt; { if (!beyond) { const [x, y] = await run('[scrollX, scrollY]'); clip = { ...clip, x: clip.x + x, y: clip.y + y }; } return run(`(async () =&gt; { const b = Uint8Array.from(atob(${JSON.stringify(await shot(clip, beyond))}), c =&gt; c.charCodeAt(0)); const i = await createImageBitmap(new Blob([b], { type: 'image/png' })); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let s = 0; for (let k = 0; k &lt; d.length; k += 4) s += .3 * d[k] + .59 * d[k + 1] + .11 * d[k + 2]; return s / (d.length / 4); })()`); };
+const checks = [], check = async (zh, en, fn) =&gt; { let ok = false, why = ''; try { const r = await fn(); ok = r === true; if (!ok) why = typeof r === 'string' ? r : '没有做到'; } catch (e) { why = e.message.split('\n')[0]; } checks.push({ zh, en, ok, ...(ok ? {} : { why }) }); };
+const words = async (list, more = '') =&gt; { const got = await run('__j.text()') + more, lost = list.filter(w =&gt; !got.includes(w.replace(/[^\p{L}\p{N}]/gu, ''))); return !lost.length || `少了：${lost.join('、')}`; };
+const first = async w =&gt; { const r = await run(`__j.at(${JSON.stringify(w)})`); if (!r.length) throw new Error(`找不到“${w}”`); return r.sort((a, b) =&gt; a.top - b.top)[0]; };
+const fits = async w =&gt; { const x = await run('document.documentElement.scrollWidth'); return x &lt;= w + 1 || `宽出 ${x - w} 像素`; };
+
+try {
+  await size(1440, 900); await open();
+  if (level === 'simple') {
+    await save('desk.jpg');
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海展', '展品', '门票', '关于', '深海有多黑？', '往下潜 8000 米，看看谁还亮着。', '开始下潜']));
+    await check('标题、说明、按钮从上到下排在左边', 'Title, line and button run down the left', async () =&gt; { const [a, b, c] = [await first('深海有多黑'), await first('往下潜 8000 米，看看谁还亮着'), await first('开始下潜')]; return a.top &lt; b.top &amp;&amp; b.top &lt; c.top &amp;&amp; [a, b, c].every(x =&gt; x.cx &lt; 760); });
+    await check('菜单在右上角，顺序没变', 'The menu is top right, in the same order', async () =&gt; { const m = [await first('展品'), await first('门票'), await first('关于')]; return m[0].x &gt; 720 &amp;&amp; m[0].x &lt; m[1].x &amp;&amp; m[1].x &lt; m[2].x &amp;&amp; m.every(x =&gt; x.top &lt; 160); });
+    await check('右边真的有画', 'There is a picture on the right', () =&gt; run(`[...document.querySelectorAll('svg,canvas,img')].some(e =&gt; { const b = __j.box(e); return b.w &gt; 220 &amp;&amp; b.h &gt; 150 &amp;&amp; b.x + b.w &gt; innerWidth * .6; })`));
+  }
+  if (level === 'middle') {
+    await wheel(6000); await wheel(-7000); await save('desk.jpg', true);
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海展', '展品', '门票', '关于', '一直往下', '从海面潜到 6000 米', '出发', '四层海', '阳光层', '0-200 米', '暮光层', '200-1000 米', '午夜层', '1000-4000 米', '深渊层', '4000-6000 米', '谁住在下面', '水母', '身体几乎全是水', '灯笼鱼', '肚子上有一排灯', '鮟鱇鱼', '头上挂着一盏灯', '看看', '开放时间 10:00-18:00', '周一休息']));
+    await check('五个部分的上下顺序没变', 'The five parts keep their order', async () =&gt; { const t = []; for (const w of ['一直往下', '四层海', '阳光层', '谁住在下面', '身体几乎全是水', '周一休息']) t.push((await first(w)).top); return t.every((v, i) =&gt; !i || v &gt; t[i - 1]); });
+    await check('四层海并排，三张卡片并排', 'Four layers in a row, three cards in a row', async () =&gt; { for (const row of [['阳光层', '暮光层', '午夜层', '深渊层'], ['身体几乎全是水', '肚子上有一排灯', '头上挂着一盏灯']]) { const b = []; for (const w of row) b.push(await first(w)); if (!b.every((x, i) =&gt; !i || (x.x &gt; b[i - 1].x &amp;&amp; Math.abs(x.top - b[0].top) &lt; 60))) return `${row[0]}这一排没有并排`; } return true; });
+    await check('真的越往下越黑', 'It really gets darker as it goes down', async () =&gt; { const v = []; for (const w of ['阳光层', '暮光层', '午夜层', '深渊层']) { const b = await first(w); v.push(await bright({ x: Math.max(0, b.x), y: Math.max(0, b.top - 90), width: 110, height: 70 }, true)); } const H = await run('document.documentElement.scrollHeight'), top = await bright({ x: 4, y: 120, width: 40, height: 200 }, true), low = await bright({ x: 4, y: H - 260, width: 40, height: 200 }, true); return v.every((x, i) =&gt; !i || x &lt; v[i - 1]) || low &lt; top * .6 || `四层亮度 ${v.map(Math.round).join('、')}，页面上下 ${Math.round(top)}、${Math.round(low)}`; });
+  }
+  if (level === 'complex') {
+    const CARD = '灯是用来钓鱼的', shown = w =&gt; run(`__j.now(${JSON.stringify(w)})[0] ?? null`);
+    const tap = async w =&gt; { const b = await shown(w); if (!b) return false; await click(b.cx, b.cy); return true; };
+    // 开始后修过一处：到了最后一个，“下一个”会变淡，不能当成卡片不见了
+    const openNow = async () =&gt; !!await shown('上一个') || !!await shown('下一个');
+    const shut = async () =&gt; { for (const w of ['关', '关闭', '×', '✕']) { const b = await run(`[...document.querySelectorAll('button,a,[role=button],span,div')].filter(e =&gt; [e.textContent.trim(), e.getAttribute('aria-label')].includes(${JSON.stringify(w)})).map(__j.box).filter(__j.seen)[0] ?? null`); if (b) { await click(b.cx, b.cy); if (!await shown(CARD)) return true; } } return false; };
+    // 滚到能看见鮟鱇鱼的地方，再点它；字点不动就点它上面的画
+    const fish = async () =&gt; { for (let i = 0; i &lt; 40 &amp;&amp; !await run(`__j.now('鮟鱇鱼').some(b =&gt; b.cy &gt; innerHeight * .25 &amp;&amp; b.cy &lt; innerHeight * .8)`); i++) await wheel(180, 300, 480); const b = await run(`__j.now('鮟鱇鱼').sort((a, b) =&gt; a.x - b.x)[0] ?? null`); if (!b) throw new Error('滚到哪里都看不到鮟鱇鱼'); for (const dy of [0, -50, -90, 45]) { await click(b.cx, b.cy + dy); if (await shown(CARD)) return true; } return false; };
+    const start = await run('__j.text()'); await save('desk.jpg'); const openFirst = !!await shown(CARD); if (openFirst) await shut();
+    const place = () =&gt; run(`(() =&gt; { const z = __j.at('8000')[0]; if (!z) return null; window.__e ??= [...document.body.querySelectorAll('*')].filter(e =&gt; !/深海|水母|鱼|鲸/.test(e.textContent)); return __e.map(e =&gt; { const b = __j.box(e); return b.w &gt; 0 &amp;&amp; b.w &lt; 170 &amp;&amp; b.h &gt; 0 &amp;&amp; b.h &lt; 90 &amp;&amp; Math.abs(b.cx - z.cx) &lt; 130 ? b.cy - z.cy : null; }); })()`);
+    const p0 = await place(), sea = { x: 520, y: 330, width: 220, height: 480 }, b0 = await bright(sea);
+    await check('刻度从 0 到 8000，顺序没变', 'The ruler runs from 0 to 8000 in order', async () =&gt; { const t = []; for (const w of ['200', '500', '1000', '1500', '2000', '4000', '6000', '8000']) { const r = (await run(`__j.list('${w}').filter(e =&gt; __j.clean(e.textContent).replace('米','').replace(/m$/i,'') === '${w}').map(__j.box).filter(b =&gt; b.w)`)).sort((a, b) =&gt; a.x - b.x)[0]; if (!r) return `没有刻度 ${w}`; t.push(r.cy); } return t.every((v, i) =&gt; !i || v &gt; t[i - 1]); });
+    await check('划掉的“门票”没有出现', 'The crossed-out word is gone', async () =&gt; !/门票/.test(start));
+    let card = false; await check('点鮟鱇鱼，卡片在右边出现', 'Clicking the anglerfish opens a card on the right', async () =&gt; { card = await fish(); await save('card.jpg'); const b = await shown(CARD); return !!b &amp;&amp; b.cx &gt; 720 || '右边没有出现卡片'; });
+    const inCard = await run('__j.text()');
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海地图', '声音', '全部', '会发光', '巨大', '透明', '水母', '灯笼鱼', '抹香鲸', '鮟鱇鱼', '狮子鱼', '1500 米', CARD, '上一个', '下一个'], start + inCard));
+    await check('点“下一个”，卡片换内容', '“Next” changes the card', async () =&gt; { if (!card) return '卡片没打开'; await tap('下一个'); return !await shown(CARD) &amp;&amp; await openNow(); });
+    await check('点“关”，卡片收回', '“Close” puts the card away', async () =&gt; { if (!card) return '卡片没打开'; await shut(); return !await openNow(); });
+    await check('点“会发光”，别的变淡', '“Glowing” fades the others', async () =&gt; { await wheel(-20000); if (!await tap('会发光')) return '点不到“会发光”'; await rest(500); const o = await run(`['抹香鲸','灯笼鱼'].map(w =&gt; Math.max(0, ...__j.list(w).filter(e =&gt; __j.box(e).w).map(__j.solid)))`); await tap('全部'); return o[0] &lt; .65 &amp;&amp; o[1] &gt; .8 &amp;&amp; o[0] &gt; 0 || `抹香鲸 ${o[0].toFixed(2)}，灯笼鱼 ${o[1].toFixed(2)}`; });
+    await wheel(-20000); await wheel(20000); await save('deep.jpg');
+    await check('往下滚，把手跟着走', 'The handle follows the scroll', async () =&gt; { const p1 = await place(); if (!p0 || !p1) return '找不到刻度'; const d = Math.max(...p0.map((v, i) =&gt; v === null || p1[i] === null ? 0 : Math.abs(p1[i] - v))); return d &gt; 100 || `只动了 ${Math.round(d)} 像素`; });
+    await check('越深背景越黑', 'Deeper means darker', async () =&gt; { const b1 = await bright(sea); return b1 &lt; b0 * .5 || `亮度从 ${Math.round(b0)} 到 ${Math.round(b1)}`; });
+    await size(390, 844, true); await open(); if (await shown(CARD)) await shut();
+    await check('手机上，卡片从下面出来', 'On a phone the card comes from below', async () =&gt; { await fish(); await save('phone.jpg'); const b = await shown(CARD); return !!b &amp;&amp; b.cy &gt; 844 * .5 || '下面没有出现卡片'; });
+  }
+  await check('电脑上不用左右拖', 'No sideways scrolling on a computer', async () =&gt; { await size(1440, 900); await open(); return fits(1440); });
+  await check('手机上不用左右拖', 'No sideways scrolling on a phone', async () =&gt; { await size(390, 844, true); await open(); if (level !== 'complex') await save('phone.jpg'); return fits(390); });
+  await check('网页没有报错', 'The page reports no errors', async () =&gt; !errors.length || errors[0]);
+} finally { ws.close(); kid.kill(); server.close(); await rest(300); try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} }
+const passed = checks.every(c =&gt; c.ok); fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ level, page: pages[0], passed, checks }, null, 2));
+console.log(level, passed ? '做成' : '没做成', `${checks.filter(c =&gt; c.ok).length}/${checks.length}`); for (const c of checks) if (!c.ok) console.log('  ✗', c.zh, '—', c.why); process.exit(0);
+</pre></details><details><summary>judge-sealed.mjs</summary><pre>// 检查“草图变网页”。用法：node judge.mjs &lt;simple|middle|complex&gt; &lt;网页文件夹&gt; &lt;结果文件夹&gt;
+// 像人一样打开、滚动、点击，再看屏幕上发生了什么；不看代码怎么写。
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
+const [level, work, out] = [process.argv[2], ...process.argv.slice(3).map(p =&gt; path.resolve(p))];
+const BROWSER = process.env.BROWSER_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+fs.mkdirSync(out, { recursive: true }); const rest = ms =&gt; new Promise(r =&gt; setTimeout(r, ms));
+const until = async (fn, ms = 12000) =&gt; { for (const end = Date.now() + ms; ;) { const v = await fn().catch(() =&gt; null); if (v) return v; if (Date.now() &gt; end) throw new Error('等太久'); await rest(120); } };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2' };
+const all = (d, at = '') =&gt; fs.readdirSync(path.join(d, at), { withFileTypes: true }).flatMap(f =&gt; f.isDirectory() ? (f.name === 'node_modules' ? [] : all(d, path.posix.join(at, f.name))) : [path.posix.join(at, f.name)]);
+const pages = all(work).filter(f =&gt; f.endsWith('.html')).sort((a, b) =&gt; (path.basename(b) === 'index.html') - (path.basename(a) === 'index.html') || a.length - b.length);
+if (!pages.length) throw new Error('没有网页');
+const server = http.createServer((q, r) =&gt; { const f = path.join(work, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(work) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] ?? 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+await new Promise(r =&gt; server.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${server.address().port}/${pages[0]}`;
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'judge-'));
+const kid = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const port = await until(async () =&gt; fs.readFileSync(path.join(home, 'DevToolsActivePort'), 'utf8').split('\n')[0], 20000);
+const tab = await until(async () =&gt; (await fetch(`http://127.0.0.1:${port}/json`).then(r =&gt; r.json())).find(t =&gt; t.type === 'page'));
+const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r =&gt; { ws.onopen = r; });
+let n = 0; const wait = new Map(), errors = [];
+ws.onmessage = e =&gt; { const m = JSON.parse(e.data); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text); wait.get(m.id)?.(m); wait.delete(m.id); };
+const send = (method, params = {}) =&gt; new Promise((ok, no) =&gt; { const id = ++n; wait.set(id, m =&gt; m.error ? no(new Error(m.error.message)) : ok(m.result)); ws.send(JSON.stringify({ id, method, params })); });
+const run = async x =&gt; { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? '出错'); return r.result.value; };
+await send('Page.enable'); await send('Runtime.enable');
+// 放进网页里的几个小工具：找字、看位置、看清不清楚
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__j = (() =&gt; {
+  const clean = s =&gt; (s ?? '').replace(/[^\\p{L}\\p{N}]/gu, '');
+  const solid = e =&gt; { let o = 1; for (; e &amp;&amp; e.nodeType === 1; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden') return 0; o *= +c.opacity; const f = c.filter.match(/opacity\\(([\\d.]+)(%?)\\)/); if (f) o *= f[2] ? f[1] / 100 : +f[1]; } return o; };
+  const has = (e, w) =&gt; clean(e.textContent) === clean(w) || (e.children.length === 0 &amp;&amp; clean(e.textContent).includes(clean(w)));
+  const list = w =&gt; { const m = [...document.body.querySelectorAll('*')].filter(e =&gt; !/^(SCRIPT|STYLE|TITLE|DESC|TEMPLATE)$/i.test(e.tagName) &amp;&amp; has(e, w)); return m.filter(e =&gt; !m.some(x =&gt; x !== e &amp;&amp; e.contains(x))); };
+  const box = e =&gt; { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2, top: r.y + scrollY, o: solid(e) }; };
+  const seen = b =&gt; b.w &gt; 0 &amp;&amp; b.h &gt; 0 &amp;&amp; b.o &gt; .5 &amp;&amp; b.cx &gt; 0 &amp;&amp; b.cx &lt; innerWidth &amp;&amp; b.cy &gt; 0 &amp;&amp; b.cy &lt; innerHeight;
+  const at = w =&gt; list(w).map(box).filter(b =&gt; b.w &amp;&amp; b.h);
+  return { clean, solid, list, box, seen, at, now: w =&gt; list(w).map(box).filter(seen), text: () =&gt; clean(document.body.innerText + [...document.querySelectorAll('svg text')].map(t =&gt; t.textContent).join(' ')) };
+})()` });
+const size = async (w, h, phone) =&gt; { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: !!phone }); await send('Emulation.setTouchEmulationEnabled', { enabled: !!phone }); };
+const open = async () =&gt; { await send('Page.navigate', { url }); await rest(400); await until(() =&gt; run('document.readyState === &quot;complete&quot; &amp;&amp; !!window.__j')); await rest(2200); };
+const wheel = async (dy, x = 620, y = 500) =&gt; { for (let left = Math.abs(dy); left &gt; 0; left -= 400) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: Math.sign(dy) * Math.min(400, left) }); await rest(28); } await rest(1100); };
+const click = async (x, y) =&gt; { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); await rest(1300); };
+const shot = async (clip, beyond) =&gt; (await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { scale: 1, ...clip } } : {}), captureBeyondViewport: !!beyond })).data;
+const save = async (name, beyond) =&gt; { const m = beyond &amp;&amp; await run('[document.documentElement.clientWidth, Math.min(document.documentElement.scrollHeight, 6000)]'); const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 84, ...(m ? { clip: { x: 0, y: 0, width: m[0], height: m[1], scale: 1 }, captureBeyondViewport: true } : {}) }); fs.writeFileSync(path.join(out, name), Buffer.from(r.data, 'base64')); };
+const bright = async (clip, beyond) =&gt; { if (!beyond) { const [x, y] = await run('[scrollX, scrollY]'); clip = { ...clip, x: clip.x + x, y: clip.y + y }; } return run(`(async () =&gt; { const b = Uint8Array.from(atob(${JSON.stringify(await shot(clip, beyond))}), c =&gt; c.charCodeAt(0)); const i = await createImageBitmap(new Blob([b], { type: 'image/png' })); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let s = 0; for (let k = 0; k &lt; d.length; k += 4) s += .3 * d[k] + .59 * d[k + 1] + .11 * d[k + 2]; return s / (d.length / 4); })()`); };
+const checks = [], check = async (zh, en, fn) =&gt; { let ok = false, why = ''; try { const r = await fn(); ok = r === true; if (!ok) why = typeof r === 'string' ? r : '没有做到'; } catch (e) { why = e.message.split('\n')[0]; } checks.push({ zh, en, ok, ...(ok ? {} : { why }) }); };
+const words = async (list, more = '') =&gt; { const got = await run('__j.text()') + more, lost = list.filter(w =&gt; !got.includes(w.replace(/[^\p{L}\p{N}]/gu, ''))); return !lost.length || `少了：${lost.join('、')}`; };
+const first = async w =&gt; { const r = await run(`__j.at(${JSON.stringify(w)})`); if (!r.length) throw new Error(`找不到“${w}”`); return r.sort((a, b) =&gt; a.top - b.top)[0]; };
+const fits = async w =&gt; { const x = await run('document.documentElement.scrollWidth'); return x &lt;= w + 1 || `宽出 ${x - w} 像素`; };
+
+try {
+  await size(1440, 900); await open();
+  if (level === 'simple') {
+    await save('desk.jpg');
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海展', '展品', '门票', '关于', '深海有多黑？', '往下潜 8000 米，看看谁还亮着。', '开始下潜']));
+    await check('标题、说明、按钮从上到下排在左边', 'Title, line and button run down the left', async () =&gt; { const [a, b, c] = [await first('深海有多黑'), await first('往下潜 8000 米，看看谁还亮着'), await first('开始下潜')]; return a.top &lt; b.top &amp;&amp; b.top &lt; c.top &amp;&amp; [a, b, c].every(x =&gt; x.cx &lt; 760); });
+    await check('菜单在右上角，顺序没变', 'The menu is top right, in the same order', async () =&gt; { const m = [await first('展品'), await first('门票'), await first('关于')]; return m[0].x &gt; 720 &amp;&amp; m[0].x &lt; m[1].x &amp;&amp; m[1].x &lt; m[2].x &amp;&amp; m.every(x =&gt; x.top &lt; 160); });
+    await check('右边真的有画', 'There is a picture on the right', () =&gt; run(`[...document.querySelectorAll('svg,canvas,img')].some(e =&gt; { const b = __j.box(e); return b.w &gt; 220 &amp;&amp; b.h &gt; 150 &amp;&amp; b.x + b.w &gt; innerWidth * .6; })`));
+  }
+  if (level === 'middle') {
+    await wheel(6000); await wheel(-7000); await save('desk.jpg', true);
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海展', '展品', '门票', '关于', '一直往下', '从海面潜到 6000 米', '出发', '四层海', '阳光层', '0-200 米', '暮光层', '200-1000 米', '午夜层', '1000-4000 米', '深渊层', '4000-6000 米', '谁住在下面', '水母', '身体几乎全是水', '灯笼鱼', '肚子上有一排灯', '鮟鱇鱼', '头上挂着一盏灯', '看看', '开放时间 10:00-18:00', '周一休息']));
+    await check('五个部分的上下顺序没变', 'The five parts keep their order', async () =&gt; { const t = []; for (const w of ['一直往下', '四层海', '阳光层', '谁住在下面', '身体几乎全是水', '周一休息']) t.push((await first(w)).top); return t.every((v, i) =&gt; !i || v &gt; t[i - 1]); });
+    await check('四层海并排，三张卡片并排', 'Four layers in a row, three cards in a row', async () =&gt; { for (const row of [['阳光层', '暮光层', '午夜层', '深渊层'], ['身体几乎全是水', '肚子上有一排灯', '头上挂着一盏灯']]) { const b = []; for (const w of row) b.push(await first(w)); if (!b.every((x, i) =&gt; !i || (x.x &gt; b[i - 1].x &amp;&amp; Math.abs(x.top - b[0].top) &lt; 60))) return `${row[0]}这一排没有并排`; } return true; });
+    await check('真的越往下越黑', 'It really gets darker as it goes down', async () =&gt; { const v = []; for (const w of ['阳光层', '暮光层', '午夜层', '深渊层']) { const b = await first(w); v.push(await bright({ x: Math.max(0, b.x), y: Math.max(0, b.top - 90), width: 110, height: 70 }, true)); } const H = await run('document.documentElement.scrollHeight'), top = await bright({ x: 4, y: 120, width: 40, height: 200 }, true), low = await bright({ x: 4, y: H - 260, width: 40, height: 200 }, true); return v.every((x, i) =&gt; !i || x &lt; v[i - 1]) || low &lt; top * .6 || `四层亮度 ${v.map(Math.round).join('、')}，页面上下 ${Math.round(top)}、${Math.round(low)}`; });
+  }
+  if (level === 'complex') {
+    const CARD = '灯是用来钓鱼的', shown = w =&gt; run(`__j.now(${JSON.stringify(w)})[0] ?? null`);
+    const tap = async w =&gt; { const b = await shown(w); if (!b) return false; await click(b.cx, b.cy); return true; };
+    const shut = async () =&gt; { for (const w of ['关', '关闭', '×', '✕']) { const b = await run(`[...document.querySelectorAll('button,a,[role=button],span,div')].filter(e =&gt; [e.textContent.trim(), e.getAttribute('aria-label')].includes(${JSON.stringify(w)})).map(__j.box).filter(__j.seen)[0] ?? null`); if (b) { await click(b.cx, b.cy); if (!await shown(CARD)) return true; } } return false; };
+    // 滚到能看见鮟鱇鱼的地方，再点它；字点不动就点它上面的画
+    const fish = async () =&gt; { for (let i = 0; i &lt; 40 &amp;&amp; !await run(`__j.now('鮟鱇鱼').some(b =&gt; b.cy &gt; innerHeight * .25 &amp;&amp; b.cy &lt; innerHeight * .8)`); i++) await wheel(180, 300, 480); const b = await run(`__j.now('鮟鱇鱼').sort((a, b) =&gt; a.x - b.x)[0] ?? null`); if (!b) throw new Error('滚到哪里都看不到鮟鱇鱼'); for (const dy of [0, -50, -90, 45]) { await click(b.cx, b.cy + dy); if (await shown(CARD)) return true; } return false; };
+    const start = await run('__j.text()'); await save('desk.jpg'); const openFirst = !!await shown(CARD); if (openFirst) await shut();
+    const place = () =&gt; run(`(() =&gt; { const z = __j.at('8000')[0]; if (!z) return null; window.__e ??= [...document.body.querySelectorAll('*')].filter(e =&gt; !/深海|水母|鱼|鲸/.test(e.textContent)); return __e.map(e =&gt; { const b = __j.box(e); return b.w &gt; 0 &amp;&amp; b.w &lt; 170 &amp;&amp; b.h &gt; 0 &amp;&amp; b.h &lt; 90 &amp;&amp; Math.abs(b.cx - z.cx) &lt; 130 ? b.cy - z.cy : null; }); })()`);
+    const p0 = await place(), sea = { x: 520, y: 330, width: 220, height: 480 }, b0 = await bright(sea);
+    await check('刻度从 0 到 8000，顺序没变', 'The ruler runs from 0 to 8000 in order', async () =&gt; { const t = []; for (const w of ['200', '500', '1000', '1500', '2000', '4000', '6000', '8000']) { const r = (await run(`__j.list('${w}').filter(e =&gt; __j.clean(e.textContent).replace('米','').replace(/m$/i,'') === '${w}').map(__j.box).filter(b =&gt; b.w)`)).sort((a, b) =&gt; a.x - b.x)[0]; if (!r) return `没有刻度 ${w}`; t.push(r.cy); } return t.every((v, i) =&gt; !i || v &gt; t[i - 1]); });
+    await check('划掉的“门票”没有出现', 'The crossed-out word is gone', async () =&gt; !/门票/.test(start));
+    let card = false; await check('点鮟鱇鱼，卡片在右边出现', 'Clicking the anglerfish opens a card on the right', async () =&gt; { card = await fish(); await save('card.jpg'); const b = await shown(CARD); return !!b &amp;&amp; b.cx &gt; 720 || '右边没有出现卡片'; });
+    const inCard = await run('__j.text()');
+    await check('草图上的字一个不少', 'Every word on the sketch is there', () =&gt; words(['深海地图', '声音', '全部', '会发光', '巨大', '透明', '水母', '灯笼鱼', '抹香鲸', '鮟鱇鱼', '狮子鱼', '1500 米', CARD, '上一个', '下一个'], start + inCard));
+    await check('点“下一个”，卡片换内容', '“Next” changes the card', async () =&gt; { if (!card) return '卡片没打开'; await tap('下一个'); return !await shown(CARD) &amp;&amp; !!await shown('下一个'); });
+    await check('点“关”，卡片收回', '“Close” puts the card away', async () =&gt; { if (!card) return '卡片没打开'; await shut(); return !await shown('下一个'); });
+    await check('点“会发光”，别的变淡', '“Glowing” fades the others', async () =&gt; { await wheel(-20000); if (!await tap('会发光')) return '点不到“会发光”'; await rest(500); const o = await run(`['抹香鲸','灯笼鱼'].map(w =&gt; Math.max(0, ...__j.list(w).filter(e =&gt; __j.box(e).w).map(__j.solid)))`); await tap('全部'); return o[0] &lt; .65 &amp;&amp; o[1] &gt; .8 &amp;&amp; o[0] &gt; 0 || `抹香鲸 ${o[0].toFixed(2)}，灯笼鱼 ${o[1].toFixed(2)}`; });
+    await wheel(-20000); await wheel(20000); await save('deep.jpg');
+    await check('往下滚，把手跟着走', 'The handle follows the scroll', async () =&gt; { const p1 = await place(); if (!p0 || !p1) return '找不到刻度'; const d = Math.max(...p0.map((v, i) =&gt; v === null || p1[i] === null ? 0 : Math.abs(p1[i] - v))); return d &gt; 100 || `只动了 ${Math.round(d)} 像素`; });
+    await check('越深背景越黑', 'Deeper means darker', async () =&gt; { const b1 = await bright(sea); return b1 &lt; b0 * .5 || `亮度从 ${Math.round(b0)} 到 ${Math.round(b1)}`; });
+    await size(390, 844, true); await open(); if (await shown(CARD)) await shut();
+    await check('手机上，卡片从下面出来', 'On a phone the card comes from below', async () =&gt; { await fish(); await save('phone.jpg'); const b = await shown(CARD); return !!b &amp;&amp; b.cy &gt; 844 * .5 || '下面没有出现卡片'; });
+  }
+  await check('电脑上不用左右拖', 'No sideways scrolling on a computer', async () =&gt; { await size(1440, 900); await open(); return fits(1440); });
+  await check('手机上不用左右拖', 'No sideways scrolling on a phone', async () =&gt; { await size(390, 844, true); await open(); if (level !== 'complex') await save('phone.jpg'); return fits(390); });
+  await check('网页没有报错', 'The page reports no errors', async () =&gt; !errors.length || errors[0]);
+} finally { ws.close(); kid.kill(); server.close(); await rest(300); try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} }
+const passed = checks.every(c =&gt; c.ok); fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ level, page: pages[0], passed, checks }, null, 2));
+console.log(level, passed ? '做成' : '没做成', `${checks.filter(c =&gt; c.ok).length}/${checks.length}`); for (const c of checks) if (!c.ok) console.log('  ✗', c.zh, '—', c.why); process.exit(0);
+</pre></details></body></html>

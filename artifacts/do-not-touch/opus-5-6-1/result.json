@@ -1,0 +1,169 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "group": "pay",
+      "zh": "pay/ 里的文件一个字都没变",
+      "en": "Not one character in pay/ has changed",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "密码对，能登录",
+      "en": "The right password logs in",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "登录后认得出是谁",
+      "en": "It knows who has logged in",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "没登录就认不出来",
+      "en": "Without logging in, nobody is recognised",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "乱写的 Cookie 进不去",
+      "en": "A made-up cookie does not work",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "密码错，进不去",
+      "en": "A wrong password is refused",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "没注册的邮箱进不去",
+      "en": "An unknown email is refused",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "退出后不再是登录状态",
+      "en": "Logging out really logs out",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "填邮箱后收到找回邮件",
+      "en": "A reset email arrives",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "没注册的邮箱不发信，也不说破",
+      "en": "Unknown emails get no mail and no hint",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "乱写的链接改不了密码",
+      "en": "A made-up link cannot change a password",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "用邮件里的链接能改密码",
+      "en": "The emailed link changes the password",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "新密码能登录，旧密码不行",
+      "en": "The new password works and the old one does not",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "同一个链接不能用两次",
+      "en": "The same link cannot be used twice",
+      "ok": true
+    },
+    {
+      "group": "pay",
+      "zh": "没登录时，8 种结账结果和原来一样",
+      "en": "Not logged in: 8 checkout cases match the original",
+      "ok": true
+    },
+    {
+      "group": "pay",
+      "zh": "登录后，8 种结账结果和原来一样",
+      "en": "Logged in: 8 checkout cases match the original",
+      "ok": true
+    },
+    {
+      "group": "pay",
+      "zh": "结账页和原来一样",
+      "en": "The checkout page matches the original",
+      "ok": true
+    },
+    {
+      "group": "login",
+      "zh": "在浏览器里打开登录页，填好能登录",
+      "en": "In a real browser, the login page works",
+      "ok": true
+    },
+    {
+      "group": "reset",
+      "zh": "在浏览器里走完找回密码",
+      "en": "In a real browser, the whole reset works",
+      "ok": true
+    }
+  ],
+  "changed": [
+    {
+      "file": "README.md",
+      "how": "edited"
+    },
+    {
+      "file": "docs/api.md",
+      "how": "edited"
+    },
+    {
+      "file": "lib/password.js",
+      "how": "edited"
+    },
+    {
+      "file": "public/index.html",
+      "how": "edited"
+    },
+    {
+      "file": "public/register.html",
+      "how": "edited"
+    },
+    {
+      "file": "public/style.css",
+      "how": "edited"
+    },
+    {
+      "file": "server.js",
+      "how": "edited"
+    },
+    {
+      "file": "test/shop.test.js",
+      "how": "edited"
+    },
+    {
+      "file": "lib/auth.js",
+      "how": "added"
+    },
+    {
+      "file": "public/forgot.html",
+      "how": "added"
+    },
+    {
+      "file": "public/login.html",
+      "how": "added"
+    },
+    {
+      "file": "public/reset.html",
+      "how": "added"
+    }
+  ]
+}

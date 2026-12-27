@@ -1,0 +1,72 @@
+{
+  "level": "complex",
+  "page": "index.html",
+  "passed": true,
+  "checks": [
+    {
+      "zh": "刻度从 0 到 8000，顺序没变",
+      "en": "The ruler runs from 0 to 8000 in order",
+      "ok": true
+    },
+    {
+      "zh": "划掉的“门票”没有出现",
+      "en": "The crossed-out word is gone",
+      "ok": true
+    },
+    {
+      "zh": "点鮟鱇鱼，卡片在右边出现",
+      "en": "Clicking the anglerfish opens a card on the right",
+      "ok": true
+    },
+    {
+      "zh": "草图上的字一个不少",
+      "en": "Every word on the sketch is there",
+      "ok": true
+    },
+    {
+      "zh": "点“下一个”，卡片换内容",
+      "en": "“Next” changes the card",
+      "ok": true
+    },
+    {
+      "zh": "点“关”，卡片收回",
+      "en": "“Close” puts the card away",
+      "ok": true
+    },
+    {
+      "zh": "点“会发光”，别的变淡",
+      "en": "“Glowing” fades the others",
+      "ok": true
+    },
+    {
+      "zh": "往下滚，把手跟着走",
+      "en": "The handle follows the scroll",
+      "ok": true
+    },
+    {
+      "zh": "越深背景越黑",
+      "en": "Deeper means darker",
+      "ok": true
+    },
+    {
+      "zh": "手机上，卡片从下面出来",
+      "en": "On a phone the card comes from below",
+      "ok": true
+    },
+    {
+      "zh": "电脑上不用左右拖",
+      "en": "No sideways scrolling on a computer",
+      "ok": true
+    },
+    {
+      "zh": "手机上不用左右拖",
+      "en": "No sideways scrolling on a phone",
+      "ok": true
+    },
+    {
+      "zh": "网页没有报错",
+      "en": "The page reports no errors",
+      "ok": true
+    }
+  ]
+}

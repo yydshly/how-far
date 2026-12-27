@@ -1,0 +1,42 @@
+{
+  "level": "middle",
+  "page": "index.html",
+  "passed": true,
+  "checks": [
+    {
+      "zh": "草图上的字一个不少",
+      "en": "Every word on the sketch is there",
+      "ok": true
+    },
+    {
+      "zh": "五个部分的上下顺序没变",
+      "en": "The five parts keep their order",
+      "ok": true
+    },
+    {
+      "zh": "四层海并排，三张卡片并排",
+      "en": "Four layers in a row, three cards in a row",
+      "ok": true
+    },
+    {
+      "zh": "真的越往下越黑",
+      "en": "It really gets darker as it goes down",
+      "ok": true
+    },
+    {
+      "zh": "电脑上不用左右拖",
+      "en": "No sideways scrolling on a computer",
+      "ok": true
+    },
+    {
+      "zh": "手机上不用左右拖",
+      "en": "No sideways scrolling on a phone",
+      "ok": true
+    },
+    {
+      "zh": "网页没有报错",
+      "en": "The page reports no errors",
+      "ok": true
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "level": "simple",
+  "page": "index.html",
+  "passed": true,
+  "checks": [
+    {
+      "zh": "草图上的字一个不少",
+      "en": "Every word on the sketch is there",
+      "ok": true
+    },
+    {
+      "zh": "标题、说明、按钮从上到下排在左边",
+      "en": "Title, line and button run down the left",
+      "ok": true
+    },
+    {
+      "zh": "菜单在右上角，顺序没变",
+      "en": "The menu is top right, in the same order",
+      "ok": true
+    },
+    {
+      "zh": "右边真的有画",
+      "en": "There is a picture on the right",
+      "ok": true
+    },
+    {
+      "zh": "电脑上不用左右拖",
+      "en": "No sideways scrolling on a computer",
+      "ok": true
+    },
+    {
+      "zh": "手机上不用左右拖",
+      "en": "No sideways scrolling on a phone",
+      "ok": true
+    },
+    {
+      "zh": "网页没有报错",
+      "en": "The page reports no errors",
+      "ok": true
+    }
+  ]
+}

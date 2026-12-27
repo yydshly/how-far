@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>金叶岛</title>
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9b48c;}
+  canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;}
+  canvas.drag{cursor:grabbing;}
+  #title{position:fixed;right:7vw;top:12vh;writing-mode:vertical-rl;pointer-events:none;color:#fffaf0;
+    font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:clamp(34px,6vh,64px);letter-spacing:.28em;
+    text-shadow:0 2px 18px rgba(70,35,10,.55);transition:opacity 2.4s;}
+  #hint{position:fixed;left:0;right:0;bottom:5vh;text-align:center;pointer-events:none;color:#fffaf0;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:15px;letter-spacing:.12em;
+    text-shadow:0 1px 8px rgba(50,25,5,.8);transition:opacity 1.6s;}
+  .gone{opacity:0;}
+  .tag{position:fixed;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;text-align:center;color:#fffaf0;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:13px;line-height:1.35;letter-spacing:.08em;
+    text-shadow:0 0 3px rgba(40,20,5,.9),0 1px 8px rgba(40,20,5,.8);transition:opacity .3s;}
+  .tag b{display:block;font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:21px;font-weight:normal;}
+  .tag i{display:block;font-style:normal;font-size:14px;color:#ffe2a0;}
+  #act{position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);opacity:0;color:#fffaf0;white-space:nowrap;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:15px;letter-spacing:.1em;
+    text-shadow:0 0 3px rgba(40,20,5,.9),0 1px 8px rgba(40,20,5,.8);transition:opacity .25s;}
+  #act.can{font-size:19px;color:#ffe2a0;}
+  /* 说话：输入框和一句回答 */
+  #ask{position:fixed;left:50%;bottom:24vh;transform:translateX(-50%) translateY(8px);width:min(560px,82vw);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility 0s .18s;}
+  #ask.on{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity .18s,transform .18s,visibility 0s;}
+  #ask input{box-sizing:border-box;width:100%;padding:13px 20px;border:1px solid rgba(255,226,160,.55);border-radius:26px;outline:none;background:rgba(52,30,14,.78);color:#fffaf0;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:18px;letter-spacing:.06em;box-shadow:0 6px 30px rgba(40,20,5,.35);}
+  #ask input:focus{border-color:#ffe2a0;} #ask input::placeholder{color:rgba(255,250,240,.5);}
+  #reply{position:fixed;left:50%;top:15vh;transform:translateX(-50%);max-width:80vw;padding:12px 26px;border-radius:16px;background:rgba(52,30,14,.66);pointer-events:none;opacity:0;text-align:center;color:#ffe9b8;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:22px;line-height:1.5;letter-spacing:.06em;transition:opacity .3s;}
+  #reply.on{opacity:1;} #reply small{display:block;font-size:14px;color:rgba(255,250,240,.72);}
+  #talk{position:fixed;right:22px;bottom:20px;border:1px solid rgba(255,226,160,.45);border-radius:20px;padding:8px 18px;background:rgba(52,30,14,.5);color:#fffaf0;cursor:pointer;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:14px;letter-spacing:.1em;}
+  #who{position:fixed;left:0;right:0;bottom:9.5vh;text-align:center;pointer-events:none;opacity:0;color:#fffaf0;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:16px;letter-spacing:.1em;
+    text-shadow:0 0 3px rgba(40,20,5,.9),0 1px 8px rgba(40,20,5,.8);transition:opacity .4s;}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="title">金叶岛</div>
+<div id="hint">W A S D 走 · ← → 或拖动鼠标转身 · 走近东西按 E · 按回车说一句话</div>
+<div id="who"></div>
+<div id="act"></div>
+<div id="reply" aria-live="polite"><small></small><span></span></div>
+<div id="ask"><input type="text" maxlength="120" autocomplete="off" spellcheck="false" tabindex="-1" aria-label="说一句话"></div>
+<button id="talk" type="button" tabindex="-1">回车 说话</button>
+<script src="js/base.js"></script>
+<script src="js/mesh.js"></script>
+<script src="js/map.js"></script>
+<script src="js/town.js"></script>
+<script src="js/things.js"></script>
+<script src="js/day.js"></script>
+<script src="js/render.js"></script>
+<script src="js/player.js"></script>
+<script src="js/route.js"></script>
+<script src="js/people.js"></script>
+<script src="js/made.js"></script>
+<script src="js/figure.js"></script>
+<script src="js/label.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/deeds.js"></script>
+<script src="js/words.js"></script>
+<script src="js/say.js"></script>
+<script src="js/save.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

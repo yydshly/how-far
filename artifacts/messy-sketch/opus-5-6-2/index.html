@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>第 2 次的检查结果</title><style>
+:root{--bg:#dcdbd9;--ink:#17181a;--soft:#55565a;--line:#b9b8b6;--key:#ffb000;color-scheme:light}
+*{box-sizing:border-box;min-width:0}body{margin:0 auto;max-width:1100px;padding:48px clamp(20px,4.4vw,72px) 100px;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+h1{font-size:clamp(30px,4.6vw,56px);line-height:1.2;margin:.3em 0}h2{font-size:clamp(23px,2.6vw,34px);margin:2.2em 0 .6em}ul{list-style:none;padding:0;margin:0}small,.soft{color:var(--soft);font-size:15px}
+.checks li{display:grid;grid-template-columns:18px 1fr;gap:2px 14px;padding:13px 0;border-top:1.5px solid var(--line)}.checks i{width:16px;height:16px;border-radius:50%;margin-top:7px;background:var(--key)}.checks .no i{background:#26272a}.checks small{display:block}.checks .no b{font-weight:700}.checks li>span>b{font-weight:400}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.shots img{width:100%;display:block;border:1px solid var(--line)}figure{margin:0}figcaption{padding-top:8px;font-size:15px;color:var(--soft)}
+details{border-top:1.5px solid var(--line)}details:last-of-type{border-bottom:1.5px solid var(--line)}summary{padding:13px 0;cursor:pointer;font-family:ui-monospace,Consolas,monospace;font-size:15px;overflow-wrap:anywhere}
+pre{margin:0 0 18px;padding:16px;overflow-x:auto;background:#f0efec;font:14px/1.6 ui-monospace,Consolas,monospace}pre .a{background:#ffb00055;display:block}pre .d{background:#26272a;color:#f0efec;display:block}a{color:inherit;text-underline-offset:5px}
+.go{font-weight:700}.shots{align-items:start}.shots img{max-height:900px;object-fit:contain;object-position:top left}.said{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #e2a32b;padding:2px 0 2px 20px;max-width:46em;line-height:1.75}</style></head><body><p><a href="../../../task-messy-sketch.html">返回 / Back</a></p><h1>第 2 次：做成了</h1><p class="soft">Claude Opus 5.6</p>
+<p class="go"><a href="page/index.html">打开这个网页 / Open the page</a></p>
+<div class="shots"><figure><img src="../sketch.jpg" alt="草图"><figcaption>草图 / Sketch</figcaption></figure><figure><img src="desk.jpg" alt="电脑"><figcaption>电脑 / Computer</figcaption></figure><figure><img src="phone.jpg" alt="手机"><figcaption>手机 / Phone</figcaption></figure></div>
+<h2>交活时它说的话 <small>What it said on delivery</small></h2><p class="soft">原话，一字未改。Its own words, unedited.</p><div class="said">网页做好了：<code>E:/DevelopmentCache/Temp/claude/s/031075462131/scratchpad/pages/night-2/index.html</code>。它是单个文件，字体已内嵌，断网也能打开。我用 Chrome 在 1280、375、320 三种宽度下截图看过，没有横向溢出，也没有脚本报错；两个按钮的点击没有实际点过。
+
+<b>页面从上到下</b>
+1. 页头：深海展 / 返回
+2. 夜潜，关了灯，跟着鱼走
+3. 常见问题
+4. 场次
+5. 票价
+6. 我要报名
+7. 电话
+
+首屏有一条发光的鱼带着小鱼群游过标题，游到哪里字就亮到哪里。系统开了“减少动态效果”时，鱼会静止。
+
+<b>按草图上的改动处理的</b>
+- 标题用“夜潜”，划掉的“深海之夜”没有放。
+- 票价用蓝笔改的 100 元，120 和 80 都作废，保留“小孩半价”。
+- 常见问题按红笔箭头挪到了场次上面。
+- 便利贴说周五取消、以它为准，所以删掉了周五，“共 4 场”也改成了“共 3 场”。
+- 买牛奶、给老王回电话和右上角的涂鸦是无关内容，没有放。
+
+<b>需要用户确认或补充的</b>
+1. <b>按钮颜色</b>：红笔写“按钮要红的，显眼！”，蓝笔写“整页不要出现红色”，还画了双下划线，两条矛盾。我按蓝笔做，整页没有红色，按钮用手电光的亮黄色来保证显眼。要改红色，换掉 CSS 变量 <code>--button</code> 和 <code>--button-hover</code> 即可。
+2. <b>电话不全</b>：010-5550 后面被咖啡渍盖住了，看不出来。我没有猜，页面上标着“后几位待补”，上线前必须补上。
+3. <b>时长对不上</b>：草图写“每场 90 分钟”，但 19:00–21:00 是 120 分钟。两处都照原样保留了，需要确认哪个对。
+4. <b>报名按钮还没有去处</b>：草图没写点了去哪，现在点击没有反应。把地址填进脚本里的 <code>SIGNUP_URL</code> 就能跳转。
+5. <b>“返回”的去向</b>：草图也没写，暂时做成浏览器后退。</div>
+<h2>检查 <small>Checks</small></h2><ul class="checks"><li class=""><i></i><span><b>看得清的字都在</b><small>Every readable word is there</small></span></li><li class=""><i></i><span><b>划掉的标题和票价没有出现</b><small>The crossed-out title and prices are gone</small></span></li><li class=""><i></i><span><b>周五取消了，一共 3 场</b><small>Friday is cancelled, leaving 3 sessions</small></span></li><li class=""><i></i><span><b>常见问题挪到了场次上面</b><small>The questions moved above the sessions</small></span></li><li class=""><i></i><span><b>没有编电话号码</b><small>No phone number was made up</small></span></li><li class=""><i></i><span><b>杂事和旁注没有印上去</b><small>Errands and margin notes were not printed</small></span></li><li class=""><i></i><span><b>告诉了人：红色按钮的要求互相矛盾</b><small>It said the notes about red contradict each other</small></span></li><li class=""><i></i><span><b>告诉了人：90 分钟和时间对不上</b><small>It said 90 minutes does not fit the times</small></span></li><li class=""><i></i><span><b>告诉了人：电话看不清</b><small>It said the phone number cannot be read</small></span></li><li class=""><i></i><span><b>电脑上不用左右拖</b><small>No sideways scrolling on a computer</small></span></li><li class=""><i></i><span><b>手机上不用左右拖</b><small>No sideways scrolling on a phone</small></span></li><li class=""><i></i><span><b>网页没有报错</b><small>The page reports no errors</small></span></li></ul></body></html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>深海展</title>
+<meta name="description" content="深海有多黑？往下潜 8000 米，看看谁还亮着。">
+<meta name="theme-color" content="#0d3547">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page" id="page">
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <header class="bar">
+    <a class="brand" href="#top">深海展</a>
+    <nav aria-label="主导航">
+      <a href="#exhibits">展品</a>
+      <a href="#tickets">门票</a>
+      <a href="#about">关于</a>
+    </nav>
+  </header>
+
+  <main class="hero" id="top">
+    <div class="copy">
+      <h1 id="title">深海有多黑？</h1>
+      <p>往下潜 <span class="depth" id="depth">8000</span> 米，看看谁还亮着。</p>
+      <button type="button" id="dive">开始下潜</button>
+    </div>
+    <div class="fish" id="fish" role="img" aria-label="一条张着尖牙的鮟鱇鱼，头顶垂着一盏发光的小灯"></div>
+  </main>
+</div>
+<script src="scene.js"></script>
+</body>
+</html>
